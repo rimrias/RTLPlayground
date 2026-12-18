@@ -2,6 +2,7 @@
 #define _RTL837X_STP_H_
 
 #include <stdint.h>
+#include <stdbool.h>
 #include "timer.h"
 void stp_in(void) __banked;
 void stp_setup(void) __banked;
@@ -18,6 +19,7 @@ uint8_t stp_port_state(uint8_t port) __banked;
 uint8_t stp_ent_id(uint8_t e) __banked;
 void stp_lag_map(void) __banked;
 void stp_counters_clear(void) __banked __reentrant;
+void stp_loop_block(uint8_t port, bool blocked) __banked;
 
 #define STP_DISABLED	0
 #define STP_DISCARDING	1
@@ -105,5 +107,6 @@ extern __xdata uint16_t stp_tc_count;
 extern __xdata uint32_t stp_tc_secs;
 extern __xdata uint8_t  stp_pcost_short;
 extern __xdata uint8_t  stp_bpdu_filter;
+extern __xdata uint16_t stp_loop_blocked;
 
 #endif

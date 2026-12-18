@@ -378,6 +378,20 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
       </div>
     </section>
 
+    <section class="tab" id="tab-loop">
+      <div class="card"><h2 data-i18n="loop_title">Loop detection</h2>
+        <label class="row"><span class="lb" data-i18n="loop_enabled">Enabled</span>
+          <span class="switch"><input type="checkbox" id="loop_en"><i></i></span>
+        </label>
+        <p class="small mono" id="looplast" style="margin-top:8px">-</p>
+        <div class="scrollx"><table class="t" id="looptable">
+          <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="c_name">Name</th><th data-i18n="loop_probe">Send probes</th><th data-i18n="c_state">State</th><th></th></tr></thead>
+          <tbody></tbody></table></div>
+        <div style="margin-top:10px"><button class="ctl" id="loopclearall" data-i18n="loop_clear_all">Clear all blocks</button></div>
+        <p class="small mut" style="margin-top:8px" data-i18n="loop_note">Blocked ports stay blocked until explicitly cleared, including when loop detection is disabled.</p>
+      </div>
+    </section>
+
     <section class="tab" id="tab-isolate">
       <div class="card"><h2 data-i18n="iso_title">Port isolation</h2>
         <p class="small mut" style="margin-bottom:10px" data-i18n="iso_intro">A frame entering a port may only leave through the ports ticked in its row.</p>
