@@ -1,8 +1,9 @@
 # Loop detection
 
 Loop detection periodically sends a small private Ethernet probe from each
-enabled port. If the switch receives one of its own probes on another port, the
-receiving port is put into the ASIC's disabled forwarding state.
+enabled, linked port. If the switch receives one of its own probes, the
+receiving port is put into the ASIC's disabled forwarding state. This also
+covers a probe that returns on its original port.
 
 The feature uses:
 
@@ -12,6 +13,11 @@ The feature uses:
 - a compact payload containing a magic value, version, logical transmit port,
   and the switch MAC address
 - a 2-second transmit interval
+- CPU-only L2 multicast entries while detection is enabled
+
+Detection starts disabled after boot unless `loopdetect on` is replayed from
+the startup configuration. Probe transmission is initially enabled for every
+user port; individual ports can be disabled with the per-port command.
 
 A frame is accepted only when its destination, protocol type, source address,
 payload switch identity, and frame length all match. The source and embedded
@@ -21,12 +27,17 @@ switch's probe as a local loop.
 ## Recovery
 
 Loop-detected blocking is intentionally manual. Disabling loop detection stops
-new probes and CPU trapping but does not restore blocked ports. Use the Loop
-detection page to clear one blocked port or all blocked ports.
+new probes and restores normal multicast forwarding, but it does not restore
+ports already blocked by a loop. Use the Loop detection page or a
+`loopdetect clear` command to clear them.
 
 Blocking is independent of STP configuration. Turning STP on or off cannot
 silently restore a port blocked by loop detection. The link itself stays up so
 operators can inspect port and cable state.
+
+The Web UI displays loop-blocked ports in the header port strip using a red
+border and `Blocked` state, and it refreshes that state from the loop status
+endpoint.
 
 ## Web and API
 
@@ -45,7 +56,27 @@ loopdetect clear
 loopdetect clear <port>
 ```
 
-`loopdetect on`, `loopdetect off`, and per-port enable/disable commands are startup-config
-commands. Clear commands are runtime-only and are not written to command
-history, so rebooting does not preserve a previous block. Physical port
-numbers are accepted consistently with the rest of the command interface.
+`<port>` is the physical/front-panel port number. The firmware converts it to
+the switch's logical port number internally, including 10G SFP ports.
+
+The following commands are startup-config commands:
+
+```text
+loopdetect on
+loopdetect off
+loopdetect <port> enable
+loopdetect <port> disable
+```
+
+The clear commands are runtime-only and are not written to command history.
+Therefore rebooting does not preserve a previous loop block:
+
+```text
+loopdetect clear
+loopdetect clear <port>
+```
+
+When the Web UI writes the current command log to flash, it retains only the
+latest global `on`/`off` command and the latest `enable`/`disable` command per
+port. Existing duplicate `loopdetect` lines are normalized in the same way when
+the configuration is saved.

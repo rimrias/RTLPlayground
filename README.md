@@ -31,7 +31,7 @@ only the following features are provided:
 While the firmware provides already considerable improvements over the original managed firmware,
 the firmware still lacks support for the proprietary Realtek loop prevention
 protocol as well as DHCP. The independent probe-based loop detection feature is
-described in doc/loop-detection.md. Spanning Tree is available (see doc/stp.md), but is
+described in [doc/loop-detection.md](doc/loop-detection.md). Spanning Tree is available (see [doc/stp.md](doc/stp.md)), but is
 a simplified implementation - read that document before enabling it on a
 switch you administer over the network. If you need these features, do not install the playground on your managed
 devices. In any case, installation is strongly discouraged unless you can at least make

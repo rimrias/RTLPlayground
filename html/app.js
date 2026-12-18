@@ -2531,7 +2531,7 @@ var CONF_CMDS = [
     /^mtu\s+\d+\s+\d+$/,
     /^lldp\s+(on|off)$/,
     /^loopdetect\s+(on|off)$/,
-    /^loopdetect\s+\d+\s+(enable|disable)$/,
+    /^loopdetect\s+[1-9]\s+(enable|disable)$/,
     /^bw\s+(in|out)\s+\d+\s+\S+$/,
     /^storm\s+\d+\s+(bcast|mcast|ucast|umcast)\s+(off|\d+\s+(pps|kbps))$/,
 ];
@@ -5289,7 +5289,7 @@ var CONF_OVERWRITE = [
     /^stp\s+(prio|hello|maxage|fwd|txhold|version|pathcost|bpdu)\b/,
     /^stp\s+(port\s+\d{1,2}|lag\s+[1-4])\s+(edge|cost|prio|guard|filter|p2p)\b/,
     /^igmp\b/, /^mtu\s+\d{1,2}\b/, /^storm\s+\d{1,2}\s+(bcast|mcast|ucast|umcast)\b/,
-    /^loopdetect\s+\d{1,2}\b/,
+    /^loopdetect\s+[1-9]\b/,
 ];
 var CONF_TOGGLE = [/^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|off)$/, /^(lldp)\s+(on|off)$/, /^(loopdetect)\s+(on|off)$/, /^(stp\s+(port\s+\d{1,2}|lag\s+[1-4]))\s+(on|off)$/];
 
@@ -5298,7 +5298,7 @@ function mergeConf(base, texts) {
     var seenLoop = {};
     var normalized = [];
     for (var b = conf.length - 1; b >= 0; b--) {
-        var lm = conf[b].match(/^loopdetect(?: (\d{1,2}))? (?:on|off|enable|disable)$/);
+        var lm = conf[b].match(/^loopdetect(?: ([1-9]))? (?:on|off|enable|disable)$/);
         if (lm) {
             var lk = lm[1] || "global";
             if (seenLoop[lk]) continue;

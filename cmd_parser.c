@@ -1750,7 +1750,10 @@ static void parse_loop(void)
 	return;
 
 err:
-	cmd_error("Usage: loopdetect [on|off|clear [<port>]] or loopdetect <port> [enable|disable]\n");
+	cmd_error("Usage:\n"
+		  "  loopdetect on|off\n"
+		  "  loopdetect <port> enable|disable\n"
+		  "  loopdetect clear [<port>]\n");
 }
 
 void parse_syslog(void)
