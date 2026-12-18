@@ -1733,8 +1733,12 @@ static void parse_loop(void)
 		port = atoi_results_u8;
 		loop_clear_port(port);
 		print_string("Loop block cleared on port ");
+<<<<<<< HEAD
 		print_phys_port(port);
 		write_char('\n');
+=======
+		print_port_nl(port);
+>>>>>>> 6d05a31e5a55fd5b3889b16bfe31f956adb7fd30
 		return;
 	}
 	if (cmd_words_len != 3 || !cmd_parse_port_separator(cmd_words_b[1]))
