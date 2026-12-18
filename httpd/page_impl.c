@@ -707,11 +707,11 @@ void send_loop(void)
 		for (uint8_t i = 0; i < PORT_NAME_SIZE && port_names[port][i]; i++)
 			json_char_to_html(port_names[port][i]);
 		str_code_to_html("\"," JSONQUOTE("probe") ":");
-		bool_to_json(loop_probe_ports & PORT_BIT(port));
+		bool_to_json(!!(loop_probe_ports & PORT_BIT(port)));
 		str_code_to_html("," JSONQUOTE("blocked") ":");
-		bool_to_json(loop_blocked_ports & PORT_BIT(port));
+		bool_to_json(!!(loop_blocked_ports & PORT_BIT(port)));
 		str_code_to_html("," JSONQUOTE("link") ":");
-		bool_to_json(links & PORT_BIT(port));
+		bool_to_json(!!(links & PORT_BIT(port)));
 		char_to_html('}');
 		if (port < MACHINE_MAX_PORT)
 			char_to_html(',');

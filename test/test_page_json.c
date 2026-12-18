@@ -259,6 +259,18 @@ static void t_loop(void)
 	CHECK(has("\"probe\":true") && has("\"blocked\":true"), "probe and blocked state are present");
 	CHECK(slen <= TCP_OUTBUF_SIZE, "fits the buffer");
 	CHECK(balanced(), "valid JSON");
+
+	loop_probe_ports = PORT_BIT(MACHINE_MAX_PORT);
+	loop_blocked_ports = PORT_BIT(MACHINE_MAX_PORT);
+	hw_reg_set(RTL837X_REG_LINKS_STS, PORT_BIT(MACHINE_MAX_PORT));
+	out_reset();
+	send_loop();
+	{
+		char needle[80];
+		snprintf(needle, sizeof(needle), "\"port\":%u,\"name\":\"\",\"probe\":true,\"blocked\":true,\"link\":true",
+			 machine.log_to_phys_port[MACHINE_MAX_PORT]);
+		CHECK(has(needle), "bit 8 boolean fields are not truncated to false");
+	}
 }
 
 int main(void)
