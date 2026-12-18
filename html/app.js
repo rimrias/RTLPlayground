@@ -2530,8 +2530,8 @@ var CONF_CMDS = [
     /^igmp\s+(on|off)$/,
     /^mtu\s+\d+\s+\d+$/,
     /^lldp\s+(on|off)$/,
-    /^loop\s+(on|off)$/,
-    /^loop\s+\d+\s+(enable|disable)$/,
+    /^loopdetect\s+(on|off)$/,
+    /^loopdetect\s+\d+\s+(enable|disable)$/,
     /^bw\s+(in|out)\s+\d+\s+\S+$/,
     /^storm\s+\d+\s+(bcast|mcast|ucast|umcast)\s+(off|\d+\s+(pps|kbps))$/,
 ];
@@ -4675,7 +4675,7 @@ function loopLoad() {
                     type: "checkbox",
                     onchange: function() {
                         var el = this;
-                        postCmd("loop " + p.port + " " + (this.checked ? "enable" : "disable"))
+                        postCmd("loopdetect " + p.port + " " + (this.checked ? "enable" : "disable"))
                             .then(loopLoad).catch(function() {
                                 el.checked = !el.checked;
                             });
@@ -4688,11 +4688,11 @@ function loopLoad() {
             var clear = h("button", {
                 class: "ctl",
                 text: t("loop_clear"),
-                disabled: !p.blocked,
                 onclick: function() {
-                    postCmd("loop clear " + p.port).then(loopLoad).catch(function() {});
+                    postCmd("loopdetect clear " + p.port).then(loopLoad).catch(function() {});
                 }
             });
+            clear.disabled = !p.blocked;
             tr.insertCell().appendChild(clear);
         });
     });
@@ -4700,12 +4700,12 @@ function loopLoad() {
 
 $("loop_en").addEventListener("change", function() {
     var el = this;
-    postCmd("loop " + (el.checked ? "on" : "off")).then(loopLoad).catch(function() {
+    postCmd("loopdetect " + (el.checked ? "on" : "off")).then(loopLoad).catch(function() {
         el.checked = !el.checked;
     });
 });
 $("loopclearall").addEventListener("click", function() {
-    postCmd("loop clear").then(loopLoad).catch(function() {});
+    postCmd("loopdetect clear").then(loopLoad).catch(function() {});
 });
 var loopPoller = new Poller(function() {
     return loopLoad().catch(function() {})

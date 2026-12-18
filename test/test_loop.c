@@ -36,10 +36,6 @@ static uint16_t last_fdb_pmask;
 uint16_t port_link_mask(void) { return links; }
 void port_l2_forget_port(uint8_t port) { flush_calls++; (void)port; }
 void print_phys_port(uint8_t port) { (void)port; }
-<<<<<<< HEAD
-=======
-void print_port_nl(uint8_t port) { (void)port; }
->>>>>>> 6d05a31e5a55fd5b3889b16bfe31f956adb7fd30
 void print_string(const char *s) { (void)s; }
 
 int8_t vlan_get(uint16_t vid)

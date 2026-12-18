@@ -37,15 +37,15 @@ transmit-to-receive port pair.
 Configuration and recovery use the existing authenticated `/cmd` endpoint:
 
 ```text
-loop on
-loop off
-loop <port> enable
-loop <port> disable
-loop clear
-loop clear <port>
+loopdetect on
+loopdetect off
+loopdetect <port> enable
+loopdetect <port> disable
+loopdetect clear
+loopdetect clear <port>
 ```
 
-`loop on`, `loop off`, and per-port enable/disable commands are startup-config
+`loopdetect on`, `loopdetect off`, and per-port enable/disable commands are startup-config
 commands. Clear commands are runtime-only and are not written to command
 history, so rebooting does not preserve a previous block. Physical port
 numbers are accepted consistently with the rest of the command interface.

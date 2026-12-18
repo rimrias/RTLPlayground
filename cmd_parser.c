@@ -1733,12 +1733,8 @@ static void parse_loop(void)
 		port = atoi_results_u8;
 		loop_clear_port(port);
 		print_string("Loop block cleared on port ");
-<<<<<<< HEAD
 		print_phys_port(port);
 		write_char('\n');
-=======
-		print_port_nl(port);
->>>>>>> 6d05a31e5a55fd5b3889b16bfe31f956adb7fd30
 		return;
 	}
 	if (cmd_words_len != 3 || !cmd_parse_port_separator(cmd_words_b[1]))
@@ -1754,7 +1750,7 @@ static void parse_loop(void)
 	return;
 
 err:
-	cmd_error("Usage: loop [on|off|clear [<port>]] or loop <port> [enable|disable]\n");
+	cmd_error("Usage: loopdetect [on|off|clear [<port>]] or loopdetect <port> [enable|disable]\n");
 }
 
 void parse_syslog(void)
@@ -2184,7 +2180,7 @@ void cmd_parser(void) __banked
 			} else {
 				cmd_error("Usage: lldp on|off\n");
 			}
-		} else if (cmd_compare(0, "loop")) {
+		} else if (cmd_compare(0, "loopdetect")) {
 			parse_loop();
 		}
 		else {
@@ -2193,7 +2189,7 @@ void cmd_parser(void) __banked
 
 
 		if (save_cmd && cmd_words_len && err_status == ERR_OK
-		    && !(cmd_compare(0, "loop") && cmd_compare(1, "clear"))) {
+		    && !(cmd_compare(0, "loopdetect") && cmd_compare(1, "clear"))) {
 			// Find end of the cmd-buffer, looking for the NUL-byte.
 			uint8_t i = cmd_words_b[cmd_words_len - 1];
 			do {
