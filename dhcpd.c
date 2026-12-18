@@ -60,6 +60,12 @@ extern __xdata struct dhcp_state dhcp_state;
 extern __xdata uip_ipaddr_t uip_hostaddr, uip_draddr, uip_netmask;
 static __xdata struct timer dhcpd_second;
 static __xdata uip_ipaddr_t dhcpd_broadcast;
+static __xdata int8_t dhcpd_find_index;
+static __xdata uint16_t dhcpd_option_left;
+static __xdata uint16_t dhcpd_option_offset;
+static __xdata uint8_t dhcpd_option_code;
+static __xdata uint8_t dhcpd_option_length;
+static __xdata uint8_t * __xdata dhcpd_option_ptr;
 
 #define DHCPD_IP_EQUAL(a,b) ((a)[0] == (b)[0] && (a)[1] == (b)[1] && \
 			      (a)[2] == (b)[2] && (a)[3] == (b)[3])
@@ -335,22 +341,22 @@ void dhcpd_tick(void) __banked
 	}
 }
 
-static int8_t dhcpd_find_mac(__xdata uint8_t *mac)
+static int8_t dhcpd_find_mac(__xdata uint8_t *mac) __reentrant
 {
-	for (__xdata int8_t i = 0; i < DHCPD_MAX_LEASES; i++)
-		if ((dhcpd_state.leases[i].state == DHCPD_LEASE_OFFERED
-		     || dhcpd_state.leases[i].state == DHCPD_LEASE_BOUND)
-		    && DHCPD_MAC_EQUAL(dhcpd_state.leases[i].mac, mac))
-			return i;
+	for (dhcpd_find_index = 0; dhcpd_find_index < DHCPD_MAX_LEASES; dhcpd_find_index++)
+		if ((dhcpd_state.leases[dhcpd_find_index].state == DHCPD_LEASE_OFFERED
+		     || dhcpd_state.leases[dhcpd_find_index].state == DHCPD_LEASE_BOUND)
+		    && DHCPD_MAC_EQUAL(dhcpd_state.leases[dhcpd_find_index].mac, mac))
+			return dhcpd_find_index;
 	return -1;
 }
 
-static int8_t dhcpd_find_ip(__xdata uint8_t *ip)
+static int8_t dhcpd_find_ip(__xdata uint8_t *ip) __reentrant
 {
-	for (__xdata int8_t i = 0; i < DHCPD_MAX_LEASES; i++)
-		if (dhcpd_state.leases[i].state != DHCPD_LEASE_FREE
-		    && DHCPD_IP_EQUAL(dhcpd_state.leases[i].ip, ip))
-			return i;
+	for (dhcpd_find_index = 0; dhcpd_find_index < DHCPD_MAX_LEASES; dhcpd_find_index++)
+		if (dhcpd_state.leases[dhcpd_find_index].state != DHCPD_LEASE_FREE
+		    && DHCPD_IP_EQUAL(dhcpd_state.leases[dhcpd_find_index].ip, ip))
+			return dhcpd_find_index;
 	return -1;
 }
 
@@ -396,40 +402,35 @@ static int8_t dhcpd_allocate(__xdata uint8_t *mac, uint32_t xid)
 	return -1;
 }
 
-static uint16_t dhcpd_find_option(uint8_t want, uint8_t *length)
+static uint16_t dhcpd_find_option(uint8_t want, __xdata uint8_t *length) __reentrant
 {
-	__xdata uint16_t left;
-	__xdata uint16_t offset;
-	__xdata uint8_t * __xdata p = DHCPD_OPT;
-
-	left = 0;
-	offset = sizeof(struct dhcpd_pkt);
+	dhcpd_option_left = 0;
+	dhcpd_option_offset = sizeof(struct dhcpd_pkt);
 	if (uip_len >= sizeof(struct dhcpd_pkt))
-		left = uip_len - sizeof(struct dhcpd_pkt);
-	while (left) {
-		__xdata uint8_t code = *p++;
-		offset++;
-		left--;
-		if (code == DHCP_OPT_PAD)
+		dhcpd_option_left = uip_len - sizeof(struct dhcpd_pkt);
+	dhcpd_option_ptr = DHCPD_OPT;
+	while (dhcpd_option_left) {
+		dhcpd_option_code = *dhcpd_option_ptr++;
+		dhcpd_option_offset++;
+		dhcpd_option_left--;
+		if (dhcpd_option_code == DHCP_OPT_PAD)
 			continue;
-		if (code == DHCP_OPT_END)
+		if (dhcpd_option_code == DHCP_OPT_END)
 			return 0;
-		if (!left)
+		if (!dhcpd_option_left)
 			return 0;
-		{
-			__xdata uint8_t len = *p++;
-			offset++;
-			left--;
-			if (len > left)
-				return 0;
-			if (code == want) {
-				*length = len;
-				return offset;
-			}
-			p += len;
-			offset += len;
-			left -= len;
+		dhcpd_option_length = *dhcpd_option_ptr++;
+		dhcpd_option_offset++;
+		dhcpd_option_left--;
+		if (dhcpd_option_length > dhcpd_option_left)
+			return 0;
+		if (dhcpd_option_code == want) {
+			*length = dhcpd_option_length;
+			return dhcpd_option_offset;
 		}
+		dhcpd_option_ptr += dhcpd_option_length;
+		dhcpd_option_offset += dhcpd_option_length;
+		dhcpd_option_left -= dhcpd_option_length;
 	}
 	return 0;
 }
