@@ -74,12 +74,15 @@ static __xdata uint8_t * __xdata dhcpd_option_ptr;
 			       (a)[2] == (b)[2] && (a)[3] == (b)[3] && \
 			       (a)[4] == (b)[4] && (a)[5] == (b)[5])
 
-static bool netmask_valid(__xdata uint8_t *mask)
+static bool netmask_valid(__xdata uint8_t *mask) __reentrant
 {
-	__xdata bool zero_seen = false;
-	for (__xdata uint8_t i = 0; i < 4; i++) {
-		for (__xdata uint8_t bit = 0x80; bit; bit >>= 1) {
-			__xdata bool set = (mask[i] & bit) != 0;
+	static __xdata bool zero_seen = false;
+	static __xdata uint8_t i;
+	static __xdata uint8_t bit;
+	for (i = 0; i < 4; i++) {
+		for (bit = 0x80; bit; bit >>= 1) {
+			static __xdata bool set;
+			set = (mask[i] & bit) != 0;
 			if (zero_seen && set)
 				return false;
 			zero_seen |= !set;
@@ -88,7 +91,7 @@ static bool netmask_valid(__xdata uint8_t *mask)
 	return !DHCPD_IP_ZERO(mask);
 }
 
-static void dhcpd_print_ip(__xdata uint8_t *ip)
+static void dhcpd_print_ip(__xdata uint8_t *ip) __reentrant
 {
 	itoa(ip[0]); write_char('.');
 	itoa(ip[1]); write_char('.');
@@ -96,9 +99,10 @@ static void dhcpd_print_ip(__xdata uint8_t *ip)
 	itoa(ip[3]);
 }
 
-static void dhcpd_print_mac(__xdata uint8_t *mac)
+static void dhcpd_print_mac(__xdata uint8_t *mac) __reentrant
 {
-	for (__xdata uint8_t i = 0; i < 6; i++) {
+	static __xdata uint8_t i;
+	for (i = 0; i < 6; i++) {
 		print_byte(mac[i]);
 		if (i != 5)
 			write_char(':');
@@ -114,19 +118,20 @@ static void dhcpd_print_mac(__xdata uint8_t *mac)
 			  ((a)[2] < (b)[2] || ((a)[2] == (b)[2] && \
 			  ((a)[3] <= (b)[3])))))))
 
-static bool pool_has_host(void)
+static bool pool_has_host(void) __reentrant
 {
-	__xdata uint8_t host[4];
+	static __xdata uint8_t host[4];
 	memcpy(host, uip_hostaddr, 4);
 	return DHCPD_IP_LE(dhcpd_state.pool_start, host)
 	    && DHCPD_IP_LE(host, dhcpd_state.pool_end);
 }
 
-static bool pool_has_reserved_address(void)
+static bool pool_has_reserved_address(void) __reentrant
 {
-	__xdata uint8_t host[4], network[4], broadcast[4];
+	static __xdata uint8_t host[4], network[4], broadcast[4];
+	static __xdata uint8_t i;
 	memcpy(host, uip_hostaddr, 4);
-	for (__xdata uint8_t i = 0; i < 4; i++) {
+	for (i = 0; i < 4; i++) {
 		network[i] = host[i] & dhcpd_state.netmask[i];
 		broadcast[i] = network[i] | ~dhcpd_state.netmask[i];
 	}
@@ -136,11 +141,11 @@ static bool pool_has_reserved_address(void)
 		&& DHCPD_IP_LE(broadcast, dhcpd_state.pool_end));
 }
 
-static uint8_t pool_size(void)
+static uint8_t pool_size(void) __reentrant
 {
-	__xdata uint8_t ip[4];
-	__xdata uint8_t n = 0;
-	__xdata bool ok;
+	static __xdata uint8_t ip[4];
+	static __xdata uint8_t n = 0;
+	static __xdata bool ok;
 
 	memcpy(ip, dhcpd_state.pool_start, 4);
 	while (n < DHCPD_MAX_LEASES + 1) {
@@ -165,9 +170,9 @@ static uint8_t pool_size(void)
 	return n;
 }
 
-bool dhcpd_valid_config(void) __banked
+bool dhcpd_valid_config(void) __banked __reentrant
 {
-	__xdata uint8_t host[4];
+	static __xdata uint8_t host[4];
 
 	memcpy(host, uip_hostaddr, 4);
 	if (dhcpd_state.lease_time < 60)
@@ -181,14 +186,15 @@ bool dhcpd_valid_config(void) __banked
 	    && DHCPD_SAME_SUBNET(dhcpd_state.gateway, host, dhcpd_state.netmask);
 }
 
-void dhcpd_clear_all(void) __banked
+void dhcpd_clear_all(void) __banked __reentrant
 {
 	memset(dhcpd_state.leases, 0, sizeof(dhcpd_state.leases));
 }
 
-bool dhcpd_clear_mac(__xdata uint8_t *mac) __banked
+bool dhcpd_clear_mac(__xdata uint8_t *mac) __banked __reentrant
 {
-	for (__xdata uint8_t i = 0; i < DHCPD_MAX_LEASES; i++) {
+	static __xdata uint8_t i;
+	for (i = 0; i < DHCPD_MAX_LEASES; i++) {
 		if (dhcpd_state.leases[i].state != DHCPD_LEASE_FREE
 		    && DHCPD_MAC_EQUAL(dhcpd_state.leases[i].mac, mac)) {
 			memset(&dhcpd_state.leases[i], 0, sizeof(struct dhcpd_lease));
@@ -198,21 +204,22 @@ bool dhcpd_clear_mac(__xdata uint8_t *mac) __banked
 	return false;
 }
 
-uint8_t dhcpd_lease_count(void) __banked
+uint8_t dhcpd_lease_count(void) __banked __reentrant
 {
-	__xdata uint8_t n = 0;
-	for (__xdata uint8_t i = 0; i < DHCPD_MAX_LEASES; i++)
+	static __xdata uint8_t n = 0;
+	static __xdata uint8_t i;
+	for (i = 0; i < DHCPD_MAX_LEASES; i++)
 		if (dhcpd_state.leases[i].state == DHCPD_LEASE_OFFERED
 		    || dhcpd_state.leases[i].state == DHCPD_LEASE_BOUND)
 			n++;
 	return n;
 }
 
-bool dhcpd_pool_set(__xdata uint8_t *start, __xdata uint8_t *end) __banked
+bool dhcpd_pool_set(__xdata uint8_t *start, __xdata uint8_t *end) __banked __reentrant
 {
-	__xdata uint8_t host[4];
-	__xdata uint8_t old_start[4], old_end[4];
-	__xdata bool valid;
+	static __xdata uint8_t host[4];
+	static __xdata uint8_t old_start[4], old_end[4];
+	static __xdata bool valid;
 
 	memcpy(old_start, dhcpd_state.pool_start, 4);
 	memcpy(old_end, dhcpd_state.pool_end, 4);
@@ -234,7 +241,7 @@ bool dhcpd_pool_set(__xdata uint8_t *start, __xdata uint8_t *end) __banked
 	return true;
 }
 
-bool dhcpd_netmask_set(__xdata uint8_t *ip) __banked
+bool dhcpd_netmask_set(__xdata uint8_t *ip) __banked __reentrant
 {
 	if (!netmask_valid(ip))
 		return false;
@@ -245,11 +252,12 @@ bool dhcpd_netmask_set(__xdata uint8_t *ip) __banked
 	return true;
 }
 
-bool dhcpd_gateway_set(__xdata uint8_t *ip) __banked
+bool dhcpd_gateway_set(__xdata uint8_t *ip) __banked __reentrant
 {
-	__xdata uint8_t host[4], network[4], broadcast[4];
+	static __xdata uint8_t host[4], network[4], broadcast[4];
+	static __xdata uint8_t i;
 	memcpy(host, uip_hostaddr, 4);
-	for (__xdata uint8_t i = 0; i < 4; i++) {
+	for (i = 0; i < 4; i++) {
 		network[i] = host[i] & dhcpd_state.netmask[i];
 		broadcast[i] = network[i] | ~dhcpd_state.netmask[i];
 	}
@@ -265,14 +273,14 @@ bool dhcpd_gateway_set(__xdata uint8_t *ip) __banked
 	return true;
 }
 
-bool dhcpd_dns_set(__xdata uint8_t *primary, __xdata uint8_t *secondary) __banked
+bool dhcpd_dns_set(__xdata uint8_t *primary, __xdata uint8_t *secondary) __banked __reentrant
 {
 	memcpy(dhcpd_state.dns1, primary, 4);
 	memcpy(dhcpd_state.dns2, secondary, 4);
 	return true;
 }
 
-bool dhcpd_lease_set(uint32_t seconds) __banked
+bool dhcpd_lease_set(uint32_t seconds) __banked __reentrant
 {
 	if (seconds < 60)
 		return false;
@@ -280,11 +288,11 @@ bool dhcpd_lease_set(uint32_t seconds) __banked
 	return true;
 }
 
-void dhcpd_init(void) __banked
+void dhcpd_init(void) __banked __reentrant
 {
-	__xdata uint8_t * __xdata host = (__xdata uint8_t *)uip_hostaddr;
-	__xdata uint8_t * __xdata mask = (__xdata uint8_t *)uip_netmask;
-	__xdata uint8_t * __xdata gw = (__xdata uint8_t *)uip_draddr;
+	static __xdata uint8_t * __xdata host = (__xdata uint8_t *)uip_hostaddr;
+	static __xdata uint8_t * __xdata mask = (__xdata uint8_t *)uip_netmask;
+	static __xdata uint8_t * __xdata gw = (__xdata uint8_t *)uip_draddr;
 
 	memset(&dhcpd_state, 0, sizeof(dhcpd_state));
 	dhcpd_state.lease_time = DHCPD_DEFAULT_LEASE;
@@ -297,7 +305,7 @@ void dhcpd_init(void) __banked
 	timer_set(&dhcpd_second, SYS_TICK_HZ);
 }
 
-bool dhcpd_start(void) __banked
+bool dhcpd_start(void) __banked __reentrant
 {
 	if (dhcpd_state.enabled && dhcpd_valid_config())
 		return true;
@@ -317,7 +325,7 @@ bool dhcpd_start(void) __banked
 	return true;
 }
 
-void dhcpd_stop(void) __banked
+void dhcpd_stop(void) __banked __reentrant
 {
 	if (dhcpd_state.conn) {
 		uip_udp_remove(dhcpd_state.conn);
@@ -327,13 +335,15 @@ void dhcpd_stop(void) __banked
 	dhcpd_clear_all();
 }
 
-void dhcpd_tick(void) __banked
+void dhcpd_tick(void) __banked __reentrant
 {
+	static __xdata uint8_t i;
 	if (!dhcpd_state.enabled || !timer_expired(&dhcpd_second))
 		return;
 	timer_reset(&dhcpd_second);
-	for (__xdata uint8_t i = 0; i < DHCPD_MAX_LEASES; i++) {
-		__xdata struct dhcpd_lease * __xdata lease = &dhcpd_state.leases[i];
+	for (i = 0; i < DHCPD_MAX_LEASES; i++) {
+		static __xdata struct dhcpd_lease * __xdata lease;
+		lease = &dhcpd_state.leases[i];
 		if (lease->state == DHCPD_LEASE_FREE || !lease->remaining)
 			continue;
 		if (!--lease->remaining)
@@ -360,19 +370,22 @@ static int8_t dhcpd_find_ip(__xdata uint8_t *ip) __reentrant
 	return -1;
 }
 
-static int8_t dhcpd_allocate(__xdata uint8_t *mac, uint32_t xid)
+static int8_t dhcpd_allocate(__xdata uint8_t *mac, uint32_t xid) __reentrant
 {
-	__xdata int8_t existing = dhcpd_find_mac(mac);
-	__xdata uint8_t ip[4];
-	__xdata bool ok;
+	static __xdata int8_t existing;
+	static __xdata uint8_t ip[4];
+	static __xdata bool ok;
+	static __xdata int8_t i;
 
+	existing = dhcpd_find_mac(mac);
 	if (existing >= 0)
 		return existing;
 	memcpy(ip, dhcpd_state.pool_start, 4);
 	while (DHCPD_IP_LE(ip, dhcpd_state.pool_end)) {
 		if (dhcpd_find_ip(ip) < 0) {
-			for (__xdata int8_t i = 0; i < DHCPD_MAX_LEASES; i++) {
-				__xdata struct dhcpd_lease * __xdata lease = &dhcpd_state.leases[i];
+			for (i = 0; i < DHCPD_MAX_LEASES; i++) {
+				static __xdata struct dhcpd_lease * __xdata lease;
+				lease = &dhcpd_state.leases[i];
 				if (lease->state != DHCPD_LEASE_FREE)
 					continue;
 				memset(lease, 0, sizeof(struct dhcpd_lease));
@@ -435,14 +448,15 @@ static uint16_t dhcpd_find_option(uint8_t want, __xdata uint8_t *length) __reent
 	return 0;
 }
 
-static void dhcpd_reply(int8_t index, uint8_t type)
+static void dhcpd_reply(int8_t index, uint8_t type) __reentrant
 {
-	__xdata struct dhcpd_lease * __xdata lease;
-	__xdata uint8_t * __xdata p;
-	__xdata uint16_t pos;
-	__xdata uint32_t xid = DHCPD_P->xid;
-	__xdata uint8_t mac[6];
+	static __xdata struct dhcpd_lease * __xdata lease;
+	static __xdata uint8_t * __xdata p;
+	static __xdata uint16_t pos;
+	static __xdata uint32_t xid;
+	static __xdata uint8_t mac[6];
 
+	xid = DHCPD_P->xid;
 	memcpy(mac, DHCPD_P->chaddr, 6);
 	lease = 0;
 	if (index >= 0)
@@ -515,20 +529,21 @@ static void dhcpd_reply(int8_t index, uint8_t type)
 	uip_udp_send(pos);
 }
 
-static void dhcpd_release(void)
+static void dhcpd_release(void) __reentrant
 {
-	__xdata uint8_t mac[6];
+	static __xdata uint8_t mac[6];
 	memcpy(mac, DHCPD_P->chaddr, 6);
 	dhcpd_clear_mac(mac);
 }
 
-static void dhcpd_decline(void)
+static void dhcpd_decline(void) __reentrant
 {
-	__xdata uint8_t * __xdata value;
-	__xdata uint16_t offset;
-	__xdata uint8_t length = 0;
-	__xdata int8_t index = dhcpd_find_mac(DHCPD_P->chaddr);
+	static __xdata uint8_t * __xdata value;
+	static __xdata uint16_t offset;
+	static __xdata uint8_t length = 0;
+	static __xdata int8_t index;
 
+	index = dhcpd_find_mac(DHCPD_P->chaddr);
 	offset = dhcpd_find_option(DHCP_OPT_REQUEST_IP, &length);
 	value = 0;
 	if (offset)
@@ -541,13 +556,13 @@ static void dhcpd_decline(void)
 	dhcpd_state.leases[index].remaining = DHCPD_DECLINE_TIME;
 }
 
-void dhcpd_callback(uint16_t lport) __banked
+void dhcpd_callback(uint16_t lport) __banked __reentrant
 {
-	__xdata uint8_t * __xdata value;
-	__xdata uint8_t value_len = 0;
-	__xdata uint16_t offset;
-	__xdata int8_t index;
-	__xdata uint8_t message;
+	static __xdata uint8_t * __xdata value;
+	static __xdata uint8_t value_len = 0;
+	static __xdata uint16_t offset;
+	static __xdata int8_t index;
+	static __xdata uint8_t message;
 
 	if (!dhcpd_state.enabled || !dhcpd_state.conn
 	    || lport != dhcpd_state.conn->lport || !uip_newdata())
@@ -577,8 +592,8 @@ void dhcpd_callback(uint16_t lport) __banked
 		index = dhcpd_find_mac(DHCPD_P->chaddr);
 		value_len = 0;
 		{
-			__xdata uint16_t request_offset =
-				dhcpd_find_option(DHCP_OPT_REQUEST_IP, &value_len);
+			static __xdata uint16_t request_offset;
+			request_offset = dhcpd_find_option(DHCP_OPT_REQUEST_IP, &value_len);
 			value = 0;
 			if (request_offset)
 				value = (__xdata uint8_t *)uip_appdata + request_offset;
@@ -588,8 +603,8 @@ void dhcpd_callback(uint16_t lport) __banked
 			}
 		}
 		{
-			__xdata uint8_t * __xdata server_id;
-			__xdata uint8_t server_id_len = 0;
+			static __xdata uint8_t * __xdata server_id;
+			static __xdata uint8_t server_id_len = 0;
 			offset = dhcpd_find_option(DHCP_OPT_SERVER_ID, &server_id_len);
 			server_id = 0;
 			if (offset)
@@ -626,7 +641,7 @@ void dhcpd_callback(uint16_t lport) __banked
 	}
 }
 
-void dhcpd_status(void) __banked
+void dhcpd_status(void) __banked __reentrant
 {
 	print_string("DHCPD ");
 	if (dhcpd_state.enabled)
@@ -640,10 +655,12 @@ void dhcpd_status(void) __banked
 	write_char('\n');
 }
 
-void dhcpd_leases_show(void) __banked
+void dhcpd_leases_show(void) __banked __reentrant
 {
-	for (__xdata uint8_t i = 0; i < DHCPD_MAX_LEASES; i++) {
-		__xdata struct dhcpd_lease * __xdata lease = &dhcpd_state.leases[i];
+	static __xdata uint8_t i;
+	for (i = 0; i < DHCPD_MAX_LEASES; i++) {
+		static __xdata struct dhcpd_lease * __xdata lease;
+		lease = &dhcpd_state.leases[i];
 		if (lease->state == DHCPD_LEASE_FREE)
 			continue;
 		dhcpd_print_mac(lease->mac);

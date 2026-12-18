@@ -44,21 +44,21 @@ struct dhcpd_state_t {
 
 extern __xdata struct dhcpd_state_t dhcpd_state;
 
-void dhcpd_init(void) __banked;
-bool dhcpd_start(void) __banked;
-void dhcpd_stop(void) __banked;
-void dhcpd_tick(void) __banked;
-void dhcpd_callback(uint16_t lport) __banked;
-bool dhcpd_pool_set(__xdata uint8_t *start, __xdata uint8_t *end) __banked;
-bool dhcpd_lease_set(uint32_t seconds) __banked;
-bool dhcpd_netmask_set(__xdata uint8_t *ip) __banked;
-bool dhcpd_gateway_set(__xdata uint8_t *ip) __banked;
-bool dhcpd_dns_set(__xdata uint8_t *primary, __xdata uint8_t *secondary) __banked;
-void dhcpd_clear_all(void) __banked;
-bool dhcpd_clear_mac(__xdata uint8_t *mac) __banked;
-uint8_t dhcpd_lease_count(void) __banked;
-bool dhcpd_valid_config(void) __banked;
-void dhcpd_status(void) __banked;
-void dhcpd_leases_show(void) __banked;
+void dhcpd_init(void) __banked __reentrant;
+bool dhcpd_start(void) __banked __reentrant;
+void dhcpd_stop(void) __banked __reentrant;
+void dhcpd_tick(void) __banked __reentrant;
+void dhcpd_callback(uint16_t lport) __banked __reentrant;
+bool dhcpd_pool_set(__xdata uint8_t *start, __xdata uint8_t *end) __banked __reentrant;
+bool dhcpd_lease_set(uint32_t seconds) __banked __reentrant;
+bool dhcpd_netmask_set(__xdata uint8_t *ip) __banked __reentrant;
+bool dhcpd_gateway_set(__xdata uint8_t *ip) __banked __reentrant;
+bool dhcpd_dns_set(__xdata uint8_t *primary, __xdata uint8_t *secondary) __banked __reentrant;
+void dhcpd_clear_all(void) __banked __reentrant;
+bool dhcpd_clear_mac(__xdata uint8_t *mac) __banked __reentrant;
+uint8_t dhcpd_lease_count(void) __banked __reentrant;
+bool dhcpd_valid_config(void) __banked __reentrant;
+void dhcpd_status(void) __banked __reentrant;
+void dhcpd_leases_show(void) __banked __reentrant;
 
 #endif
