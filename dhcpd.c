@@ -82,27 +82,6 @@ static bool netmask_valid(__xdata uint8_t *mask)
 	return !DHCPD_IP_ZERO(mask);
 }
 
-static int8_t ip_compare(__xdata uint8_t *a, __xdata uint8_t *b)
-{
-	for (__xdata uint8_t i = 0; i < 4; i++) {
-		if (a[i] < b[i])
-			return -1;
-		if (a[i] > b[i])
-			return 1;
-	}
-	return 0;
-}
-
-static bool ip_increment(__xdata uint8_t *ip)
-{
-	for (__xdata int8_t i = 3; i >= 0; i--) {
-		ip[i]++;
-		if (ip[i])
-			return true;
-	}
-	return false;
-}
-
 static void dhcpd_print_ip(__xdata uint8_t *ip)
 {
 	itoa(ip[0]); write_char('.');
@@ -124,13 +103,17 @@ static void dhcpd_print_mac(__xdata uint8_t *mac)
 				  ((a)[1] & (m)[1]) == ((b)[1] & (m)[1]) && \
 				  ((a)[2] & (m)[2]) == ((b)[2] & (m)[2]) && \
 				  ((a)[3] & (m)[3]) == ((b)[3] & (m)[3]))
+#define DHCPD_IP_LE(a,b) ((a)[0] < (b)[0] || ((a)[0] == (b)[0] && \
+			  ((a)[1] < (b)[1] || ((a)[1] == (b)[1] && \
+			  ((a)[2] < (b)[2] || ((a)[2] == (b)[2] && \
+			  ((a)[3] <= (b)[3])))))))
 
 static bool pool_has_host(void)
 {
 	__xdata uint8_t host[4];
 	memcpy(host, uip_hostaddr, 4);
-	return ip_compare(dhcpd_state.pool_start, host) <= 0
-	    && ip_compare(host, dhcpd_state.pool_end) <= 0;
+	return DHCPD_IP_LE(dhcpd_state.pool_start, host)
+	    && DHCPD_IP_LE(host, dhcpd_state.pool_end);
 }
 
 static bool pool_has_reserved_address(void)
@@ -141,23 +124,36 @@ static bool pool_has_reserved_address(void)
 		network[i] = host[i] & dhcpd_state.netmask[i];
 		broadcast[i] = network[i] | ~dhcpd_state.netmask[i];
 	}
-	return (ip_compare(dhcpd_state.pool_start, network) <= 0
-		&& ip_compare(network, dhcpd_state.pool_end) <= 0)
-	    || (ip_compare(dhcpd_state.pool_start, broadcast) <= 0
-		&& ip_compare(broadcast, dhcpd_state.pool_end) <= 0);
+	return (DHCPD_IP_LE(dhcpd_state.pool_start, network)
+		&& DHCPD_IP_LE(network, dhcpd_state.pool_end))
+	    || (DHCPD_IP_LE(dhcpd_state.pool_start, broadcast)
+		&& DHCPD_IP_LE(broadcast, dhcpd_state.pool_end));
 }
 
 static uint8_t pool_size(void)
 {
 	__xdata uint8_t ip[4];
 	__xdata uint8_t n = 0;
+	__xdata bool ok;
 
 	memcpy(ip, dhcpd_state.pool_start, 4);
 	while (n < DHCPD_MAX_LEASES + 1) {
 		n++;
 		if (DHCPD_IP_EQUAL(ip, dhcpd_state.pool_end))
 			break;
-		if (!ip_increment(ip))
+		ok = 1;
+		ip[3]++;
+		if (!ip[3]) {
+			ip[2]++;
+			if (!ip[2]) {
+				ip[1]++;
+				if (!ip[1]) {
+					ip[0]++;
+					if (!ip[0]) ok = 0;
+				}
+			}
+		}
+		if (!ok)
 			break;
 	}
 	return n;
@@ -170,7 +166,7 @@ bool dhcpd_valid_config(void) __banked
 	memcpy(host, uip_hostaddr, 4);
 	if (dhcpd_state.lease_time < 60)
 		return false;
-	if (ip_compare(dhcpd_state.pool_start, dhcpd_state.pool_end) > 0)
+	if (!DHCPD_IP_LE(dhcpd_state.pool_start, dhcpd_state.pool_end))
 		return false;
 	if (pool_size() > DHCPD_MAX_LEASES || pool_has_host() || pool_has_reserved_address())
 		return false;
@@ -217,8 +213,8 @@ bool dhcpd_pool_set(__xdata uint8_t *start, __xdata uint8_t *end) __banked
 	memcpy(dhcpd_state.pool_start, start, 4);
 	memcpy(dhcpd_state.pool_end, end, 4);
 	memcpy(host, uip_hostaddr, 4);
-	valid = ip_compare(start, end) <= 0 && pool_size() <= DHCPD_MAX_LEASES
-	     && !(ip_compare(start, host) <= 0 && ip_compare(host, end) <= 0)
+	valid = DHCPD_IP_LE(start, end) && pool_size() <= DHCPD_MAX_LEASES
+	     && !(DHCPD_IP_LE(start, host) && DHCPD_IP_LE(host, end))
 	     && DHCPD_SAME_SUBNET(start, host, dhcpd_state.netmask)
 	     && DHCPD_SAME_SUBNET(end, host, dhcpd_state.netmask)
 	     && !pool_has_reserved_address();
@@ -253,8 +249,8 @@ bool dhcpd_gateway_set(__xdata uint8_t *ip) __banked
 	}
 	if (!DHCPD_SAME_SUBNET(ip, host, dhcpd_state.netmask)
 	    || DHCPD_IP_EQUAL(ip, host) || DHCPD_IP_EQUAL(ip, network) || DHCPD_IP_EQUAL(ip, broadcast)
-	    || (ip_compare(dhcpd_state.pool_start, ip) <= 0
-		&& ip_compare(ip, dhcpd_state.pool_end) <= 0))
+	    || (DHCPD_IP_LE(dhcpd_state.pool_start, ip)
+		&& DHCPD_IP_LE(ip, dhcpd_state.pool_end)))
 		return false;
 	if (DHCPD_IP_EQUAL(dhcpd_state.gateway, ip))
 		return true;
@@ -362,11 +358,12 @@ static int8_t dhcpd_allocate(__xdata uint8_t *mac, uint32_t xid)
 {
 	__xdata int8_t existing = dhcpd_find_mac(mac);
 	__xdata uint8_t ip[4];
+	__xdata bool ok;
 
 	if (existing >= 0)
 		return existing;
 	memcpy(ip, dhcpd_state.pool_start, 4);
-	while (ip_compare(ip, dhcpd_state.pool_end) <= 0) {
+	while (DHCPD_IP_LE(ip, dhcpd_state.pool_end)) {
 		if (dhcpd_find_ip(ip) < 0) {
 			for (__xdata int8_t i = 0; i < DHCPD_MAX_LEASES; i++) {
 				__xdata struct dhcpd_lease * __xdata lease = &dhcpd_state.leases[i];
@@ -381,7 +378,19 @@ static int8_t dhcpd_allocate(__xdata uint8_t *mac, uint32_t xid)
 				return i;
 			}
 		}
-		if (!ip_increment(ip))
+		ok = 1;
+		ip[3]++;
+		if (!ip[3]) {
+			ip[2]++;
+			if (!ip[2]) {
+				ip[1]++;
+				if (!ip[1]) {
+					ip[0]++;
+					if (!ip[0]) ok = 0;
+				}
+			}
+		}
+		if (!ok)
 			break;
 	}
 	return -1;
