@@ -396,6 +396,7 @@ static void reset_all(void)
 	for (uint8_t p = 0; p < NPORTS; p++)
 		sim_speed[p] = 2;
 	stp_enabled = 1;
+	stp_loop_blocked = 0;
 	stp_defaults();
 	links_set(0);
 	stp_setup();
@@ -2291,6 +2292,24 @@ static void scen_last_tc(void)
 	check(stp_tc_secs <= 1, "and starts again at the next change");
 }
 
+static void scen_loop_owned_block(void)
+{
+	printf("50b. loop-detection blocks survive STP state changes\n");
+	reset_all();
+	links_set((1 << 3) | (1 << 8));
+	secs(6);
+	stp_loop_block(3, 1);
+	check(port_state(3) == STP_DISABLED, "loop detection disables the receive port");
+	stp_enabled = 0;
+	stp_off();
+	check(port_state(3) == STP_DISABLED, "STP-off cannot make a loop-blocked port forward");
+	stp_enabled = 1;
+	stp_setup();
+	check(port_state(3) == STP_DISABLED, "STP setup also preserves the external block");
+	stp_loop_block(3, 0);
+	check(port_state(3) != STP_DISABLED, "manual clear returns the port to normal STP administration");
+}
+
 static void scen_tc_count_real_only(void)
 {
 	struct sim_bpdu r;
@@ -2710,6 +2729,7 @@ int main(int argc, char **argv)
 	scen_counters();
 	scen_path_cost_method();
 	scen_bpdu_handling();
+	scen_loop_owned_block();
 	scen_last_tc();
 	scen_tc_count_real_only();
 	scen_lag();

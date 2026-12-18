@@ -88,6 +88,13 @@ struct dhcp_state dhcp_state;
 bool     stp_enabled;
 bool lldp_enabled;
 uint16_t lldp_logical_port_status;
+bool loop_enabled;
+uint16_t loop_probe_ports;
+uint16_t loop_blocked_ports;
+uint16_t loop_detect_count;
+uint8_t loop_last_tx_port = 0xff;
+uint8_t loop_last_rx_port = 0xff;
+void loop_reconfigure(void) {}
 
 
 uip_ipaddr_t uip_hostaddr, uip_draddr, uip_netmask;

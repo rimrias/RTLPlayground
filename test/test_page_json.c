@@ -14,6 +14,7 @@
 #include "rtl837x_port.h"
 #include "machine.h"
 #include "page_impl.h"
+#include "rtl837x_loop.h"
 #include <test/support.h>
 #include <test/hw_mock.h>
 
@@ -241,6 +242,25 @@ static void t_status_counters(void)
 	CHECK(balanced(), "valid JSON");
 }
 
+static void t_loop(void)
+{
+	printf("[test] /loop.json reports probe and block state\n");
+	hw_reset(); out_reset();
+	loop_enabled = true;
+	loop_probe_ports = PORT_BIT(0) | PORT_BIT(2);
+	loop_blocked_ports = PORT_BIT(2);
+	loop_detect_count = 3;
+	loop_last_tx_port = 0;
+	loop_last_rx_port = 2;
+	send_loop();
+	CHECK(has("\"on\":true"), "loop detection is enabled");
+	CHECK(has("\"count\":3"), "the detection counter is emitted");
+	CHECK(has("\"lastTx\":1") && has("\"lastRx\":3"), "last ports are front-panel numbers");
+	CHECK(has("\"probe\":true") && has("\"blocked\":true"), "probe and blocked state are present");
+	CHECK(slen <= TCP_OUTBUF_SIZE, "fits the buffer");
+	CHECK(balanced(), "valid JSON");
+}
+
 int main(void)
 {
 	printf("== httpd/page_impl.c JSON tests ==\n");
@@ -251,6 +271,7 @@ int main(void)
 	t_status_counters();
 	t_status_macs();
 	t_config();
+	t_loop();
 	printf("\n%d checks, %d failed\n", tests_run, tests_failed);
 	return tests_failed ? 1 : 0;
 }

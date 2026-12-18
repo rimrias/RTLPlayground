@@ -18,6 +18,7 @@
 #include "rtl837x_igmp.h"
 #include "rtl837x_bandwidth.h"
 #include "rtl837x_lldp.h"
+#include "rtl837x_loop.h"
 #include "rtl837x_storm.h"
 #include "rtl837x_trap.h"
 #include "rtl837x_cabletest.h"
@@ -1707,6 +1708,51 @@ err:
 	cmd_error("usage: storm [<port> bcast|mcast|ucast|umcast <rate> pps|kbps|off]\n");
 }
 
+static void parse_loop(void)
+{
+	uint8_t port;
+
+	if (cmd_words_len == 2 && cmd_compare(1, "on")) {
+		loop_set_enabled(true);
+		print_string("Loop detection enabled\n");
+		return;
+	}
+	if (cmd_words_len == 2 && cmd_compare(1, "off")) {
+		loop_set_enabled(false);
+		print_string("Loop detection disabled; blocked ports stay blocked\n");
+		return;
+	}
+	if (cmd_words_len == 2 && cmd_compare(1, "clear")) {
+		loop_clear_all();
+		print_string("Loop blocks cleared\n");
+		return;
+	}
+	if (cmd_words_len == 3 && cmd_compare(1, "clear")) {
+		if (!cmd_parse_port_separator(cmd_words_b[2]))
+			goto err;
+		port = atoi_results_u8;
+		loop_clear_port(port);
+		print_string("Loop block cleared on port ");
+		print_phys_port(port);
+		write_char('\n');
+		return;
+	}
+	if (cmd_words_len != 3 || !cmd_parse_port_separator(cmd_words_b[1]))
+		goto err;
+
+	port = atoi_results_u8;
+	if (cmd_compare(2, "enable"))
+		loop_set_port(port, true);
+	else if (cmd_compare(2, "disable"))
+		loop_set_port(port, false);
+	else
+		goto err;
+	return;
+
+err:
+	cmd_error("Usage: loop [on|off|clear [<port>]] or loop <port> [enable|disable]\n");
+}
+
 void parse_syslog(void)
 {
 	if (cmd_words_len < 2) // no argument -> print status
@@ -2134,13 +2180,16 @@ void cmd_parser(void) __banked
 			} else {
 				cmd_error("Usage: lldp on|off\n");
 			}
+		} else if (cmd_compare(0, "loop")) {
+			parse_loop();
 		}
 		else {
 			cmd_error("Unknown command\n");
 		}
 
 
-		if (save_cmd && cmd_words_len && err_status == ERR_OK) {
+		if (save_cmd && cmd_words_len && err_status == ERR_OK
+		    && !(cmd_compare(0, "loop") && cmd_compare(1, "clear"))) {
 			// Find end of the cmd-buffer, looking for the NUL-byte.
 			uint8_t i = cmd_words_b[cmd_words_len - 1];
 			do {

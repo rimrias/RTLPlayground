@@ -19,6 +19,7 @@
 #include "rtl837x_bandwidth.h"
 #include "rtl837x_init.h"
 #include "rtl837x_lldp.h"
+#include "rtl837x_loop.h"
 #include "rtl837x_cabletest.h"
 #include "rtl837x_serdes.h"
 #include "dhcp.h"
@@ -1003,7 +1004,9 @@ void handle_rx(void)
 		print_byte(uip_buf[3]); print_byte(uip_buf[4]); print_byte(uip_buf[5]); write_char('\n');
 		print_string(" MGMT-VLAN: "); print_short(management_vlan); write_char('\n');
 #endif
-		if ((stp_enabled || lacpEnabled) && uip_buf[0] == 0x01 && uip_buf[1] == 0x80
+		if (loop_in()) {
+			/* loop probes are always consumed by the loop detector */
+		} else if ((stp_enabled || lacpEnabled) && uip_buf[0] == 0x01 && uip_buf[1] == 0x80
 			&& uip_buf[2] == 0xc2 && uip_buf[3] == 0x00 && uip_buf[4] == 0x00) {
 			if (stp_enabled && uip_buf[5] == 0x00) {
 				stp_in();
@@ -1278,6 +1281,7 @@ static void handle_tick(void)
 	health_phase(HEALTH_PH_STP);
 	lldp_tick();
 	health_phase(HEALTH_PH_LLDP);
+	loop_tick();
 	cabletest_tick();
 }
 
@@ -1784,6 +1788,7 @@ void main(void)
 	uip_arp_init();
 	httpd_init();
 	lldp_init();
+	loop_init();
 
 	management_vlan = 1; // Default management VLAN is 1
 
