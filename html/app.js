@@ -5289,12 +5289,24 @@ var CONF_OVERWRITE = [
     /^stp\s+(prio|hello|maxage|fwd|txhold|version|pathcost|bpdu)\b/,
     /^stp\s+(port\s+\d{1,2}|lag\s+[1-4])\s+(edge|cost|prio|guard|filter|p2p)\b/,
     /^igmp\b/, /^mtu\s+\d{1,2}\b/, /^storm\s+\d{1,2}\s+(bcast|mcast|ucast|umcast)\b/,
-    /^loopdetect\s+\d{1,2}\s+(enable|disable)\b/,
+    /^loopdetect\s+\d{1,2}\b/,
 ];
 var CONF_TOGGLE = [/^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|off)$/, /^(lldp)\s+(on|off)$/, /^(loopdetect)\s+(on|off)$/, /^(stp\s+(port\s+\d{1,2}|lag\s+[1-4]))\s+(on|off)$/];
 
 function mergeConf(base, texts) {
     var conf = base.slice();
+    var seenLoop = {};
+    var normalized = [];
+    for (var b = conf.length - 1; b >= 0; b--) {
+        var lm = conf[b].match(/^loopdetect(?: (\d{1,2}))? (?:on|off|enable|disable)$/);
+        if (lm) {
+            var lk = lm[1] || "global";
+            if (seenLoop[lk]) continue;
+            seenLoop[lk] = true;
+        }
+        normalized.unshift(conf[b]);
+    }
+    conf = normalized;
 
     function drop(rx) {
         conf = conf.filter(function(c) {
