@@ -49,6 +49,7 @@ __xdata uint32_t stp_pcost[STP_ENTITIES];		/* 0 = auto */
 __xdata uint8_t  stp_pprio[STP_ENTITIES];
 __xdata uint8_t  stp_pspeed[STP_ENTITIES];	/* speed nibble last read from the ASIC */
 __xdata uint8_t  stp_pp2p[STP_ENTITIES];		/* admin point-to-point: 0 auto, 1 on, 2 off */
+__xdata uint16_t stp_loop_blocked;
 
 /* Designated bridge, port and cost last heard on the port; stp_info_while
  * tells whether they are still current.
@@ -447,6 +448,8 @@ static uint8_t stp_first(uint16_t mask) __reentrant
 static void stp_state_set(uint8_t port, uint8_t state) __reentrant
 {
 	stp_ss_mask = stp_members(port);
+	if (stp_ss_mask & stp_loop_blocked)
+		state = STP_DISABLED;
 	reg_read_m(RTL837X_MSTP_STATES);
 	for (stp_ss_i = 0; stp_ss_i < STP_PORTS; stp_ss_i++) {
 		if (!((stp_ss_mask >> stp_ss_i) & 1))
@@ -1479,6 +1482,23 @@ void stp_setup(void) __banked
 	trap_rma_set(RTL837X_RMA0_CONF, RTL837X_RMA_ACT_TRAP);
 }
 
+void stp_loop_block(uint8_t port, bool blocked) __banked
+{
+	if (port > MACHINE_MAX_PORT)
+		return;
+	if (blocked) {
+		stp_loop_blocked |= PORT_BIT(port);
+		stp_state_set(port, STP_DISABLED);
+		return;
+	}
+
+	stp_loop_blocked &= ~PORT_BIT(port);
+	if (stp_enabled)
+		stp_port_admin(stp_ent_of[port]);
+	else
+		stp_state_set(port, STP_FORWARDING);
+}
+
 
 void stp_off(void) __banked
 {
@@ -1492,6 +1512,10 @@ void stp_off(void) __banked
 	}
 	sfr_data[1] |= 0x0c; // Do not block the CPU port (bits 3:2 of byte 1 = port 9)
 	reg_write_m(RTL837X_MSTP_STATES);
+	for (stp_i = MACHINE_MIN_PORT; stp_i <= MACHINE_MAX_PORT; stp_i++) {
+		if (stp_loop_blocked & PORT_BIT(stp_i))
+			stp_state_set(stp_i, STP_DISABLED);
+	}
 
 	if (stp_bpdu_filter) {
 		stp_fdb_update(PMASK_CPU);

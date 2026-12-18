@@ -147,6 +147,14 @@ label.row span.lb{width:110px;flex:none;color:var(--fg2);font-size:13px}
 .port.up .jack:before{background-color:var(--pc)}
 .port.up.sfp .jack:before{background-color:color-mix(in srgb,var(--pc) 10%,var(--panel2))}
 .port.up .ps{color:var(--pc);font-weight:600}
+.port.loop-blocked{
+  opacity:1;border-color:var(--bad)!important;border-style:solid;
+  background:color-mix(in srgb,var(--bad) 16%,var(--panel2));
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--bad) 35%,transparent);
+}
+.port.loop-blocked .jack{border-color:var(--bad)!important;opacity:1}
+.port.loop-blocked .jack:before{background-color:var(--bad)!important}
+.port.loop-blocked .ps{color:var(--bad);font-weight:700}
 .port.dis{opacity:.45;border-style:dashed}
 .badge{font-size:11px;font-weight:600;border-radius:10px;padding:1px 8px;background:var(--panel2);color:var(--fg2)}
 .badge.ok{color:var(--ok)}.badge.bad{color:var(--bad)}
@@ -375,6 +383,20 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
         <div class="scrollx"><table class="t" id="lldp_table">
           <thead><tr><th data-i18n="c_port">Port Number</th><th data-i18n="lldp_portname">Name</th><th data-i18n="lldp_enable">Send Frames</th></tr></thead>
           <tbody></tbody></table></div>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-loop">
+      <div class="card"><h2 data-i18n="loop_title">Loop detection</h2>
+        <label class="row"><span class="lb" data-i18n="loop_enabled">Enabled</span>
+          <span class="switch"><input type="checkbox" id="loop_en"><i></i></span>
+        </label>
+        <p class="small mono" id="looplast" style="margin-top:8px">-</p>
+        <div class="scrollx"><table class="t" id="looptable">
+          <thead><tr><th data-i18n="c_port">Port</th><th data-i18n="c_name">Name</th><th data-i18n="loop_probe">Send probes</th><th data-i18n="c_state">State</th><th></th></tr></thead>
+          <tbody></tbody></table></div>
+        <div style="margin-top:10px"><button class="ctl" id="loopclearall" data-i18n="loop_clear_all">Clear all blocks</button></div>
+        <p class="small mut" style="margin-top:8px" data-i18n="loop_note">Blocked ports stay blocked until explicitly cleared, including when loop detection is disabled.</p>
       </div>
     </section>
 

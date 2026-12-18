@@ -4,6 +4,7 @@
 #include "rtl837x_common.h"
 #include "rtl837x_regs.h"
 #include "rtl837x_storm.h"
+#include "rtl837x_loop.h"
 #include "rtl837x_port.h"
 #include "rtl837x_flash.h"
 #include "rtl837x_pins.h"
@@ -676,6 +677,46 @@ void send_lldp(void)
 	}
 	char_to_html(']');
 	char_to_html('}');
+}
+
+void send_loop(void)
+{
+	uint16_t links = port_link_mask();
+
+	dbg_string("send_loop called\n");
+	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
+	str_code_to_html("{" JSONQUOTE("on") ":");
+	bool_to_json(loop_enabled);
+	str_code_to_html("," JSONQUOTE("count") ":");
+	itoa16_html(loop_detect_count);
+	str_code_to_html("," JSONQUOTE("lastTx") ":");
+	if (loop_last_tx_port == 0xff)
+		str_code_to_html("-1");
+	else
+		itoa_html(machine.log_to_phys_port[loop_last_tx_port]);
+	str_code_to_html("," JSONQUOTE("lastRx") ":");
+	if (loop_last_rx_port == 0xff)
+		str_code_to_html("-1");
+	else
+		itoa_html(machine.log_to_phys_port[loop_last_rx_port]);
+	str_code_to_html("," JSONQUOTE("ports") ":[");
+	for (uint8_t port = MACHINE_MIN_PORT; port <= MACHINE_MAX_PORT; port++) {
+		str_code_to_html("{" JSONQUOTE("port") ":");
+		itoa_html(machine.log_to_phys_port[port]);
+		str_code_to_html("," JSONQUOTE("name") ":\"");
+		for (uint8_t i = 0; i < PORT_NAME_SIZE && port_names[port][i]; i++)
+			json_char_to_html(port_names[port][i]);
+		str_code_to_html("\"," JSONQUOTE("probe") ":");
+		bool_to_json(!!(loop_probe_ports & PORT_BIT(port)));
+		str_code_to_html("," JSONQUOTE("blocked") ":");
+		bool_to_json(!!(loop_blocked_ports & PORT_BIT(port)));
+		str_code_to_html("," JSONQUOTE("link") ":");
+		bool_to_json(!!(links & PORT_BIT(port)));
+		char_to_html('}');
+		if (port < MACHINE_MAX_PORT)
+			char_to_html(',');
+	}
+	str_code_to_html("]}");
 }
 
 

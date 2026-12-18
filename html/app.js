@@ -15,6 +15,7 @@ var LANG = {
         nav_system: "System",
         nav_fw: "Firmware",
         nav_lldp: "LLDP",
+        nav_loop: "Loop detection",
         hdr_dirty: "unsaved changes",
         hdr_dirty_t: "Running config differs from startup config",
         hdr_save: "Save to flash",
@@ -148,6 +149,17 @@ var LANG = {
         lldp_title: "Service Status",
         lldp_portname: "Name",
         lldp_enable: "Send Frames",
+        loop_title: "Loop detection",
+        loop_enabled: "Detection enabled",
+        loop_probe: "Send probes",
+        loop_blocked: "Blocked",
+        loop_normal: "Normal",
+        loop_down: "Link down",
+        loop_clear: "Clear block",
+        loop_clear_all: "Clear all blocks",
+        loop_last: "Last detection",
+        loop_none: "none",
+        loop_note: "Blocked ports stay blocked until explicitly cleared, including when loop detection is disabled.",
         stp_pcs: "Path cost",
         stp_pcs_long: "Long (32 bit)",
         stp_pcs_short: "Short (16 bit)",
@@ -401,6 +413,8 @@ var LANG = {
         nav_bw: "帯域制限",
         nav_system: "システム",
         nav_fw: "ファームウェア",
+        nav_lldp: "LLDP",
+        nav_loop: "ループ検出",
         hdr_dirty: "未保存の変更",
         hdr_dirty_t: "実行中の設定が起動設定と異なります",
         hdr_save: "フラッシュに保存",
@@ -530,6 +544,17 @@ var LANG = {
         stp_dis_q: "スパニングツリーを無効にしますか?",
         stp_dis_d: "すべてのポートが直ちに転送状態になり、ループ保護が失われます。",
         stp_cost_err: "パスコストは 0〜200000000 の範囲で指定してください",
+        loop_title: "ループ検出",
+        loop_enabled: "検出を有効化",
+        loop_probe: "プローブ送信",
+        loop_blocked: "遮断中",
+        loop_normal: "正常",
+        loop_down: "リンクダウン",
+        loop_clear: "遮断解除",
+        loop_clear_all: "すべての遮断を解除",
+        loop_last: "最後の検出",
+        loop_none: "なし",
+        loop_note: "遮断されたポートは、ループ検出を無効にしても、明示的に解除するまで遮断状態を維持します。",
         st_title: "ポート統計",
         st_h: "起動からの累計",
         st_txg: "TX 正常",
@@ -712,6 +737,7 @@ var LANG = {
         nav_system: "系统",
         nav_fw: "固件",
         nav_lldp: "LLDP",
+        nav_loop: "环路检测",
         hdr_dirty: "未保存的更改",
         hdr_dirty_t: "运行配置与启动配置不同",
         hdr_save: "保存到 Flash",
@@ -845,6 +871,17 @@ var LANG = {
         lldp_title: "服务状态",
         lldp_portname: "名称",
         lldp_enable: "发送帧",
+        loop_title: "环路检测",
+        loop_enabled: "启用检测",
+        loop_probe: "发送探测帧",
+        loop_blocked: "已阻断",
+        loop_normal: "正常",
+        loop_down: "链路关闭",
+        loop_clear: "解除阻断",
+        loop_clear_all: "解除全部阻断",
+        loop_last: "最近检测",
+        loop_none: "无",
+        loop_note: "即使禁用环路检测，已阻断端口也会保持阻断，直到明确解除。",
         stp_pcs: "路径开销",
         stp_pcs_long: "长格式 (32 bit)",
         stp_pcs_short: "短格式 (16 bit)",
@@ -1391,11 +1428,23 @@ var LANG = {
         fw_timeout: "el switch no ha vuelto tras 150 s: comprueba la alimentación / consola serie",
         nav_isolate: "Aislamiento",
         nav_lldp: "LLDP",
+        nav_loop: "Detección de bucles",
         i_temp: "Temperatura",
         lldp_enabled: "LLDP activado",
         lldp_title: "Estado del servicio",
         lldp_portname: "Nombre",
         lldp_enable: "Enviar tramas",
+        loop_title: "Detección de bucles",
+        loop_enabled: "Detección activada",
+        loop_probe: "Enviar sondas",
+        loop_blocked: "Bloqueado",
+        loop_normal: "Normal",
+        loop_down: "Enlace caído",
+        loop_clear: "Desbloquear",
+        loop_clear_all: "Desbloquear todos",
+        loop_last: "Última detección",
+        loop_none: "ninguna",
+        loop_note: "Los puertos bloqueados permanecen bloqueados hasta su desbloqueo explícito, incluso si se desactiva la detección.",
         stp_pcs: "Coste de ruta",
         stp_pcs_long: "Largo (32 bits)",
         stp_pcs_short: "Corto (16 bits)",
@@ -1488,6 +1537,7 @@ var LANG = {
         nav_system: "Système",
         nav_fw: "Micro logiciel",
         nav_lldp: "Couche de Liaison",
+        nav_loop: "Détection de boucle",
         hdr_dirty: "Changements non sauvegardés",
         hdr_dirty_t: "La configuration utilisée diffère de celle au démarrage",
         hdr_save: "Sauvegarder en flash",
@@ -1621,6 +1671,17 @@ var LANG = {
         lldp_title: "Protocole de découverte de la couche de liason (LLDP)",
         lldp_portname: "Nom",
         lldp_enable: "Envoi de trames",
+        loop_title: "Détection de boucle",
+        loop_enabled: "Détection activée",
+        loop_probe: "Envoyer des sondes",
+        loop_blocked: "Bloqué",
+        loop_normal: "Normal",
+        loop_down: "Lien inactif",
+        loop_clear: "Débloquer",
+        loop_clear_all: "Tout débloquer",
+        loop_last: "Dernière détection",
+        loop_none: "aucune",
+        loop_note: "Les ports bloqués restent bloqués jusqu'à un déblocage explicite, même si la détection est désactivée.",
         stp_pcs: "Coût du chemin",
         stp_pcs_long: "Long (32 bit)",
         stp_pcs_short: "Court (16 bit)",
@@ -2006,10 +2067,22 @@ var LANG = {
         stp_dis_d: "Alle Ports leiten sofort weiter; der Schutz vor Netzwerkschleifen entfällt.",
         stp_cost_err: "Pfadkosten müssen zwischen 0 und 200000000 liegen",
         nav_lldp: "LLDP",
+        nav_loop: "Schleifenerkennung",
         lldp_enabled: "LLDP aktiv",
         lldp_title: "Dienststatus",
         lldp_portname: "Name",
         lldp_enable: "Pakete senden",
+        loop_title: "Schleifenerkennung",
+        loop_enabled: "Erkennung aktiv",
+        loop_probe: "Sonden senden",
+        loop_blocked: "Blockiert",
+        loop_normal: "Normal",
+        loop_down: "Link aus",
+        loop_clear: "Blockierung aufheben",
+        loop_clear_all: "Alle Blockierungen aufheben",
+        loop_last: "Letzte Erkennung",
+        loop_none: "keine",
+        loop_note: "Blockierte Ports bleiben bis zum ausdrücklichen Aufheben blockiert, auch wenn die Erkennung deaktiviert wird.",
         stp_pcs: "Pfadkosten-Format",
         stp_pcs_long: "Lang (32 Bit)",
         stp_pcs_short: "Kurz (16 Bit)",
@@ -2457,6 +2530,8 @@ var CONF_CMDS = [
     /^igmp\s+(on|off)$/,
     /^mtu\s+\d+\s+\d+$/,
     /^lldp\s+(on|off)$/,
+    /^loopdetect\s+(on|off)$/,
+    /^loopdetect\s+[1-9]\s+(enable|disable)$/,
     /^bw\s+(in|out)\s+\d+\s+\S+$/,
     /^storm\s+\d+\s+(bcast|mcast|ucast|umcast)\s+(off|\d+\s+(pps|kbps))$/,
 ];
@@ -2614,6 +2689,10 @@ var TABS = [{
         icon: "M11 12a1 1 0 002 0 1 1 0 00-2 0M8.5 8.5a5 5 0 000 7M15.5 8.5a5 5 0 010 7M5.6 5.6a9 9 0 000 12.8M18.4 5.6a9 9 0 010 12.8"
     },
     {
+        id: "loop",
+        icon: "M20 7v5h-5M4 17v-5h5M18 7a7 7 0 00-12-1L4 8M6 17a7 7 0 0012 1l2-2"
+    },
+    {
         id: "eee",
         icon: "M13 2L4 14h6l-1 8 9-12h-6z"
     },
@@ -2718,11 +2797,20 @@ function byPort(a) {
 function pollStatus() {
     return Promise.all([
         getJSON("/ports.json"),
-        getJSON("/traffic.json")
-    ]).then(function([s,t]) {
+        getJSON("/traffic.json"),
+        getJSON("/loop.json")
+    ]).then(function([s,t,loop]) {
         byPort(s);
         byPort(t);
-        s = s.map((item,i) => ({ ...item, ...t[i]}));
+        var blocked = {};
+        loop.ports.forEach(function(p) {
+            blocked[p.port] = !!p.blocked;
+        });
+        s = s.map(function(item, i) {
+            return Object.assign({}, item, t[i], {
+                loopBlocked: blocked[item.port] === true
+            });
+        });
         S.ports = s;
         var now = Date.now();
         if (!S.n) {
@@ -2832,10 +2920,12 @@ function updateStrip() {
             lb = $("ppl" + i);
         if (!el) return;
         el.classList.toggle("dis", !p.enabled);
+        el.classList.toggle("loop-blocked", !!p.loopBlocked);
         var up = p.enabled && p.link != "DOWN";
         el.classList.toggle("up", !!up);
         if (up) el.style.setProperty("--pc", "var(" + "--s" + p.link.replace(/\-[HF]D$/,"").replace("2.5G","2G5").toLowerCase() + ")");
-        lb.textContent = !p.enabled ? t("c_off") : (p.link != "DOWN" ? p.link : t("c_down"));
+        el.title = p.loopBlocked ? portLabel(p) + ": " + t("loop_blocked") : "";
+        lb.textContent = p.loopBlocked ? t("loop_blocked") : (!p.enabled ? t("c_off") : (p.link != "DOWN" ? p.link : t("c_down")));
     });
     if (S.tip != null) portTip(S.tip);
     if (S.detail != null) {
@@ -2884,7 +2974,7 @@ function portRows(p) {
         [t("c_type"), p.isSFP ? "SFP" : "RJ45"]
     ];
     if (p.name) rows.push([t("c_name"), p.name]);
-    rows.push([t("p_state"), !p.enabled ? t("p_disabled") : (p.link != "DOWN" ? t("p_up") + " " + p.link : t("c_down"))]);
+    rows.push([t("p_state"), p.loopBlocked ? t("loop_blocked") : (!p.enabled ? t("p_disabled") : (p.link != "DOWN" ? t("p_up") + " " + p.link : t("c_down")))]);
     rows.push([t("st_txg"), BigInt(p.txG) + " " + t("p_pkts")]);
     rows.push([t("st_txb"), BigInt(p.txB) + " " + t("p_pkts")]);
     rows.push([t("st_rxg"), BigInt(p.rxG) + " " + t("p_pkts")]);
@@ -4578,6 +4668,76 @@ tabHooks.lldp = {
     enter: lldpLoad
 };
 
+function loopLoad() {
+    return getJSON("/loop.json").then(function(s) {
+        var blocked = {};
+        s.ports.forEach(function(p) {
+            blocked[p.port] = !!p.blocked;
+        });
+        S.ports.forEach(function(p) {
+            p.loopBlocked = blocked[p.port] === true;
+        });
+        updateStrip();
+        $("loop_en").checked = s.on;
+        $("looplast").textContent = s.lastTx < 0 ? t("loop_none") :
+            t("loop_last") + ": " + s.lastTx + " \u2192 " + s.lastRx + " (" + s.count + ")";
+        var tb = $("looptable").tBodies[0];
+        tb.innerHTML = "";
+        byPort(s.ports).forEach(function(p) {
+            var tr = tb.insertRow();
+            tr.insertCell().textContent = p.port;
+            tr.insertCell().textContent = p.name;
+            var sw = h("label", {
+                class: "switch"
+            }, [
+                h("input", {
+                    type: "checkbox",
+                    onchange: function() {
+                        var el = this;
+                        postCmd("loopdetect " + p.port + " " + (this.checked ? "enable" : "disable"))
+                            .then(loopLoad).catch(function() {
+                                el.checked = !el.checked;
+                            });
+                    }
+                }), h("i")
+            ]);
+            sw.firstChild.checked = p.probe;
+            tr.insertCell().appendChild(sw);
+            tr.insertCell().textContent = t(p.blocked ? "loop_blocked" : p.link ? "loop_normal" : "loop_down");
+            var clear = h("button", {
+                class: "ctl",
+                text: t("loop_clear"),
+                onclick: function() {
+                    postCmd("loopdetect clear " + p.port).then(loopLoad).catch(function() {});
+                }
+            });
+            clear.disabled = !p.blocked;
+            tr.insertCell().appendChild(clear);
+        });
+    });
+}
+
+$("loop_en").addEventListener("change", function() {
+    var el = this;
+    postCmd("loopdetect " + (el.checked ? "on" : "off")).then(loopLoad).catch(function() {
+        el.checked = !el.checked;
+    });
+});
+$("loopclearall").addEventListener("click", function() {
+    postCmd("loopdetect clear").then(loopLoad).catch(function() {});
+});
+var loopPoller = new Poller(function() {
+    return loopLoad().catch(function() {})
+}, 3000);
+tabHooks.loop = {
+    enter: function() {
+        loopPoller.start()
+    },
+    leave: function() {
+        loopPoller.stop()
+    }
+};
+
 function eeeLoad() {
     return getJSON("/eee.json").then(function(s) {
         var tb = $("etable").tBodies[0];
@@ -5129,11 +5289,24 @@ var CONF_OVERWRITE = [
     /^stp\s+(prio|hello|maxage|fwd|txhold|version|pathcost|bpdu)\b/,
     /^stp\s+(port\s+\d{1,2}|lag\s+[1-4])\s+(edge|cost|prio|guard|filter|p2p)\b/,
     /^igmp\b/, /^mtu\s+\d{1,2}\b/, /^storm\s+\d{1,2}\s+(bcast|mcast|ucast|umcast)\b/,
+    /^loopdetect\s+[1-9]\b/,
 ];
-var CONF_TOGGLE = [/^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|off)$/, /^(lldp)\s+(on|off)$/, /^(stp\s+(port\s+\d{1,2}|lag\s+[1-4]))\s+(on|off)$/];
+var CONF_TOGGLE = [/^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|off)$/, /^(lldp)\s+(on|off)$/, /^(loopdetect)\s+(on|off)$/, /^(stp\s+(port\s+\d{1,2}|lag\s+[1-4]))\s+(on|off)$/];
 
 function mergeConf(base, texts) {
     var conf = base.slice();
+    var seenLoop = {};
+    var normalized = [];
+    for (var b = conf.length - 1; b >= 0; b--) {
+        var lm = conf[b].match(/^loopdetect(?: ([1-9]))? (?:on|off|enable|disable)$/);
+        if (lm) {
+            var lk = lm[1] || "global";
+            if (seenLoop[lk]) continue;
+            seenLoop[lk] = true;
+        }
+        normalized.unshift(conf[b]);
+    }
+    conf = normalized;
 
     function drop(rx) {
         conf = conf.filter(function(c) {
