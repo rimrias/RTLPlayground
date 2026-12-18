@@ -407,13 +407,16 @@ static int8_t dhcpd_allocate(__xdata uint8_t *mac, uint32_t xid)
 static uint16_t dhcpd_find_option(uint8_t want, uint8_t *length)
 {
 	uint16_t left;
+	uint16_t offset;
 	__xdata uint8_t *p = DHCPD_OPT;
 
 	left = 0;
+	offset = sizeof(struct dhcpd_pkt);
 	if (uip_len >= sizeof(struct dhcpd_pkt))
 		left = uip_len - sizeof(struct dhcpd_pkt);
 	while (left) {
 		uint8_t code = *p++;
+		offset++;
 		left--;
 		if (code == DHCP_OPT_PAD)
 			continue;
@@ -422,14 +425,16 @@ static uint16_t dhcpd_find_option(uint8_t want, uint8_t *length)
 		if (!left)
 			return 0;
 		uint8_t len = *p++;
+		offset++;
 		left--;
 		if (len > left)
 			return 0;
 		if (code == want) {
 			*length = len;
-			return p - (__xdata uint8_t *)uip_appdata;
+			return offset;
 		}
 		p += len;
+		offset += len;
 		left -= len;
 	}
 	return 0;
@@ -441,7 +446,7 @@ static uint16_t dhcpd_add_ip(uint8_t code, __xdata uint8_t *ip, uint16_t pos)
 	*p++ = code;
 	*p++ = 4;
 	memcpy(p, ip, 4);
-	return p - (__xdata uint8_t *)uip_appdata + 4;
+	return pos + 6;
 }
 
 static uint16_t dhcpd_add_u32(uint8_t code, uint32_t value, uint16_t pos)
@@ -453,7 +458,7 @@ static uint16_t dhcpd_add_u32(uint8_t code, uint32_t value, uint16_t pos)
 	*p++ = value >> 16;
 	*p++ = value >> 8;
 	*p++ = value;
-	return p - (__xdata uint8_t *)uip_appdata;
+	return pos + 6;
 }
 
 static void dhcpd_reply(int8_t index, uint8_t type)
@@ -484,7 +489,8 @@ static void dhcpd_reply(int8_t index, uint8_t type)
 
 	p = DHCPD_OPT;
 	*p++ = DHCP_OPT_MSG_TYPE; *p++ = 1; *p++ = type;
-	pos = p - (__xdata uint8_t *)uip_appdata;
+	pos = sizeof(struct dhcpd_pkt);
+	pos += 3;
 	pos = dhcpd_add_ip(DHCP_OPT_SERVER_ID, (__xdata uint8_t *)uip_hostaddr, pos);
 	if (type == DHCP_OFFER || type == DHCP_ACK) {
 		pos = dhcpd_add_u32(DHCP_OPT_LEASE, dhcpd_state.lease_time, pos);
@@ -493,26 +499,30 @@ static void dhcpd_reply(int8_t index, uint8_t type)
 		p = (__xdata uint8_t *)uip_appdata + pos;
 		if (!ip_is_zero(dhcpd_state.dns1) || !ip_is_zero(dhcpd_state.dns2)) {
 			*p++ = DHCP_OPT_DNS;
+			pos++;
 			if (!ip_is_zero(dhcpd_state.dns1) && !ip_is_zero(dhcpd_state.dns2))
 				*p++ = 8;
 			else
 				*p++ = 4;
+			pos++;
 			if (!ip_is_zero(dhcpd_state.dns1)) {
 				memcpy(p, dhcpd_state.dns1, 4);
 				p += 4;
+				pos += 4;
 			}
 			if (!ip_is_zero(dhcpd_state.dns2)) {
 				memcpy(p, dhcpd_state.dns2, 4);
 				p += 4;
+				pos += 4;
 			}
 		}
-		pos = p - (__xdata uint8_t *)uip_appdata;
 		pos = dhcpd_add_u32(DHCP_OPT_RENEWAL, dhcpd_state.lease_time >> 1, pos);
 		pos = dhcpd_add_u32(DHCP_OPT_REBIND, (dhcpd_state.lease_time * 7) >> 3, pos);
 		p = (__xdata uint8_t *)uip_appdata + pos;
 	}
 	*p++ = DHCP_OPT_END;
-	uip_udp_send(sizeof(struct dhcpd_pkt) + (p - DHCPD_OPT));
+	pos++;
+	uip_udp_send(pos);
 }
 
 static void dhcpd_release(void)
