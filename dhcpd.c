@@ -404,7 +404,11 @@ static int8_t dhcpd_allocate(__xdata uint8_t *mac, uint32_t xid)
 	return -1;
 }
 
+<<<<<<< HEAD
 static __xdata uint8_t *dhcpd_find_option(uint8_t want, uint8_t *length)
+=======
+static bool dhcpd_find_option(uint8_t want, __xdata uint8_t **value, uint8_t *length)
+>>>>>>> f7ea677edfec8988d113a50c6db216b634be6fbf
 {
 	uint16_t left = uip_len < sizeof(struct dhcpd_pkt) ? 0 : uip_len - sizeof(struct dhcpd_pkt);
 	__xdata uint8_t *p = DHCPD_OPT;
@@ -432,7 +436,11 @@ static __xdata uint8_t *dhcpd_find_option(uint8_t want, uint8_t *length)
 	return 0;
 }
 
+<<<<<<< HEAD
 static __xdata uint8_t *dhcpd_add_ip(uint8_t code, __xdata uint8_t *ip, __xdata uint8_t *p)
+=======
+static void dhcpd_add_ip(uint8_t code, __xdata uint8_t *ip, __xdata uint8_t **p)
+>>>>>>> f7ea677edfec8988d113a50c6db216b634be6fbf
 {
 	*p++ = code;
 	*p++ = 4;
@@ -440,7 +448,11 @@ static __xdata uint8_t *dhcpd_add_ip(uint8_t code, __xdata uint8_t *ip, __xdata 
 	return p + 4;
 }
 
+<<<<<<< HEAD
 static __xdata uint8_t *dhcpd_add_u32(uint8_t code, uint32_t value, __xdata uint8_t *p)
+=======
+static void dhcpd_add_u32(uint8_t code, uint32_t value, __xdata uint8_t **p)
+>>>>>>> f7ea677edfec8988d113a50c6db216b634be6fbf
 {
 	*p++ = code;
 	*p++ = 4;
