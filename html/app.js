@@ -2797,11 +2797,20 @@ function byPort(a) {
 function pollStatus() {
     return Promise.all([
         getJSON("/ports.json"),
-        getJSON("/traffic.json")
-    ]).then(function([s,t]) {
+        getJSON("/traffic.json"),
+        getJSON("/loop.json")
+    ]).then(function([s,t,loop]) {
         byPort(s);
         byPort(t);
-        s = s.map((item,i) => ({ ...item, ...t[i]}));
+        var blocked = {};
+        loop.ports.forEach(function(p) {
+            blocked[p.port] = !!p.blocked;
+        });
+        s = s.map(function(item, i) {
+            return Object.assign({}, item, t[i], {
+                loopBlocked: blocked[item.port] === true
+            });
+        });
         S.ports = s;
         var now = Date.now();
         if (!S.n) {
@@ -2911,10 +2920,12 @@ function updateStrip() {
             lb = $("ppl" + i);
         if (!el) return;
         el.classList.toggle("dis", !p.enabled);
+        el.classList.toggle("loop-blocked", !!p.loopBlocked);
         var up = p.enabled && p.link != "DOWN";
         el.classList.toggle("up", !!up);
         if (up) el.style.setProperty("--pc", "var(" + "--s" + p.link.replace(/\-[HF]D$/,"").replace("2.5G","2G5").toLowerCase() + ")");
-        lb.textContent = !p.enabled ? t("c_off") : (p.link != "DOWN" ? p.link : t("c_down"));
+        el.title = p.loopBlocked ? portLabel(p) + ": " + t("loop_blocked") : "";
+        lb.textContent = p.loopBlocked ? t("loop_blocked") : (!p.enabled ? t("c_off") : (p.link != "DOWN" ? p.link : t("c_down")));
     });
     if (S.tip != null) portTip(S.tip);
     if (S.detail != null) {
@@ -2963,7 +2974,7 @@ function portRows(p) {
         [t("c_type"), p.isSFP ? "SFP" : "RJ45"]
     ];
     if (p.name) rows.push([t("c_name"), p.name]);
-    rows.push([t("p_state"), !p.enabled ? t("p_disabled") : (p.link != "DOWN" ? t("p_up") + " " + p.link : t("c_down"))]);
+    rows.push([t("p_state"), p.loopBlocked ? t("loop_blocked") : (!p.enabled ? t("p_disabled") : (p.link != "DOWN" ? t("p_up") + " " + p.link : t("c_down")))]);
     rows.push([t("st_txg"), BigInt(p.txG) + " " + t("p_pkts")]);
     rows.push([t("st_txb"), BigInt(p.txB) + " " + t("p_pkts")]);
     rows.push([t("st_rxg"), BigInt(p.rxG) + " " + t("p_pkts")]);
@@ -4659,6 +4670,14 @@ tabHooks.lldp = {
 
 function loopLoad() {
     return getJSON("/loop.json").then(function(s) {
+        var blocked = {};
+        s.ports.forEach(function(p) {
+            blocked[p.port] = !!p.blocked;
+        });
+        S.ports.forEach(function(p) {
+            p.loopBlocked = blocked[p.port] === true;
+        });
+        updateStrip();
         $("loop_en").checked = s.on;
         $("looplast").textContent = s.lastTx < 0 ? t("loop_none") :
             t("loop_last") + ": " + s.lastTx + " \u2192 " + s.lastRx + " (" + s.count + ")";
