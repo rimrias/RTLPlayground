@@ -20,6 +20,7 @@
 #include "page_impl.h"
 #include "syslog.h"
 #include "dhcp.h"
+#include "dhcpd.h"
 
 // #define DEBUG
 #include "debug.h"
@@ -715,6 +716,62 @@ void send_loop(void)
 		char_to_html('}');
 		if (port < MACHINE_MAX_PORT)
 			char_to_html(',');
+	}
+	str_code_to_html("]}");
+}
+
+static void dhcpd_json_ip(__xdata uint8_t *ip)
+{
+	itoa_html(ip[0]); char_to_html('.');
+	itoa_html(ip[1]); char_to_html('.');
+	itoa_html(ip[2]); char_to_html('.');
+	itoa_html(ip[3]);
+}
+
+void send_dhcpd(void)
+{
+	dbg_string("send_dhcpd called\n");
+	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
+	str_code_to_html("{" JSONQUOTE("on") ":");
+	bool_to_json(dhcpd_state.enabled);
+	str_code_to_html("," JSONQUOTE("poolStart") ":\"");
+	dhcpd_json_ip(dhcpd_state.pool_start);
+	str_code_to_html("\"," JSONQUOTE("poolEnd") ":\"");
+	dhcpd_json_ip(dhcpd_state.pool_end);
+	str_code_to_html("\"," JSONQUOTE("netmask") ":\"");
+	dhcpd_json_ip(dhcpd_state.netmask);
+	str_code_to_html("\"," JSONQUOTE("gateway") ":\"");
+	dhcpd_json_ip(dhcpd_state.gateway);
+	str_code_to_html("\"," JSONQUOTE("dns1") ":\"");
+	dhcpd_json_ip(dhcpd_state.dns1);
+	str_code_to_html("\"," JSONQUOTE("dns2") ":\"");
+	dhcpd_json_ip(dhcpd_state.dns2);
+	str_code_to_html("\"," JSONQUOTE("leaseTime") ":");
+	itoa16_html(dhcpd_state.lease_time);
+	str_code_to_html("," JSONQUOTE("used") ":");
+	itoa_html(dhcpd_lease_count());
+	str_code_to_html("," JSONQUOTE("maximum") ":");
+	itoa_html(DHCPD_MAX_LEASES);
+	str_code_to_html("," JSONQUOTE("leases") ":[");
+	for (uint8_t i = 0, emitted = 0; i < DHCPD_MAX_LEASES; i++) {
+		__xdata struct dhcpd_lease *lease = &dhcpd_state.leases[i];
+		if (lease->state != DHCPD_LEASE_OFFERED && lease->state != DHCPD_LEASE_BOUND)
+			continue;
+		if (emitted++)
+			char_to_html(',');
+		str_code_to_html("{" JSONQUOTE("mac") ":\"");
+		for (uint8_t j = 0; j < 6; j++) {
+			byte_to_html(lease->mac[j]);
+			if (j != 5)
+				char_to_html(':');
+		}
+		str_code_to_html("\"," JSONQUOTE("ip") ":\"");
+		dhcpd_json_ip(lease->ip);
+		str_code_to_html("\"," JSONQUOTE("state") ":\"");
+		str_code_to_html(lease->state == DHCPD_LEASE_BOUND ? "bound" : "offered");
+		str_code_to_html("\"," JSONQUOTE("remaining") ":");
+		itoa16_html(lease->remaining);
+		char_to_html('}');
 	}
 	str_code_to_html("]}");
 }

@@ -2,6 +2,7 @@
 #define _UDPAPPS_H_
 
 #include "dhcp.h"
+#include "dhcpd.h"
 #include "syslog.h"
 #include "dns.h"
 #include "ntp.h"

@@ -23,6 +23,7 @@
 #include "rtl837x_cabletest.h"
 #include "rtl837x_serdes.h"
 #include "dhcp.h"
+#include "dhcpd.h"
 #include "cmd_parser.h"
 #include "cmd_editor.h"
 #include "uip/uipopt.h"
@@ -1282,6 +1283,7 @@ static void handle_tick(void)
 	lldp_tick();
 	health_phase(HEALTH_PH_LLDP);
 	loop_tick();
+	dhcpd_tick();
 	cabletest_tick();
 }
 
@@ -1785,6 +1787,7 @@ void main(void)
 	igmp_setup();
 	bandwidth_setup();
 	uip_init();
+	dhcpd_init();
 	uip_arp_init();
 	httpd_init();
 	lldp_init();

@@ -15,6 +15,7 @@
 #include "machine.h"
 #include "page_impl.h"
 #include "rtl837x_loop.h"
+#include "dhcpd.h"
 #include <test/support.h>
 #include <test/hw_mock.h>
 
@@ -23,6 +24,7 @@ extern uint16_t slen;
 extern uint8_t  vlan_names[VLAN_NAMES_SIZE];
 extern uint16_t vlan_ptr;
 extern uint16_t management_vlan;
+extern const struct machine machine;
 
 /* The response body: what follows the blank line after the header. */
 static const char *body(void)
@@ -271,6 +273,39 @@ static void t_loop(void)
 			 machine.log_to_phys_port[MACHINE_MAX_PORT]);
 		CHECK(has(needle), "bit 8 boolean fields are not truncated to false");
 	}
+
+}
+
+static void t_dhcpd(void)
+{
+	printf("[test] /dhcpd.json reports configuration and active leases\n");
+	hw_reset(); out_reset();
+	memset(&dhcpd_state, 0, sizeof(dhcpd_state));
+	dhcpd_state.enabled = DHCPD_READY;
+	{
+		const uint8_t start[4] = { 192, 168, 2, 100 };
+		const uint8_t end[4] = { 192, 168, 2, 115 };
+		const uint8_t gw[4] = { 192, 168, 2, 1 };
+		const uint8_t mask[4] = { 255, 255, 255, 0 };
+		const uint8_t mac[6] = { 0x02, 0xaa, 0xbb, 0xcc, 0xdd, 0xee };
+		memcpy(dhcpd_state.pool_start, start, 4);
+		memcpy(dhcpd_state.pool_end, end, 4);
+		memcpy(dhcpd_state.gateway, gw, 4);
+		memcpy(dhcpd_state.netmask, mask, 4);
+		memcpy(dhcpd_state.leases[0].ip, start, 4);
+		memcpy(dhcpd_state.leases[0].mac, mac, 6);
+		dhcpd_state.leases[0].remaining = 600;
+		dhcpd_state.leases[0].state = DHCPD_LEASE_BOUND;
+		dhcpd_state.lease_time = 3600;
+	}
+	send_dhcpd();
+	CHECK(has("\"on\":true") && has("\"poolStart\":\"192.168.2.100\""),
+	      "DHCPD settings are emitted");
+	CHECK(has("\"mac\":\"02:aa:bb:cc:dd:ee\"") && has("\"ip\":\"192.168.2.100\""),
+	      "active lease identity is emitted");
+	CHECK(has("\"state\":\"bound\"") && has("\"remaining\":600"),
+	      "lease state and remaining time are emitted");
+	CHECK(balanced(), "valid JSON");
 }
 
 int main(void)
@@ -284,6 +319,7 @@ int main(void)
 	t_status_macs();
 	t_config();
 	t_loop();
+	t_dhcpd();
 	printf("\n%d checks, %d failed\n", tests_run, tests_failed);
 	return tests_failed ? 1 : 0;
 }

@@ -331,6 +331,18 @@ var LANG = {
         sy_dns2: "Second DNS",
         sy_dns_err: "Invalid DNS server IP",
         sy_dns_dhcp: "from DHCP: {ip}",
+        dhcpd_title: "DHCP server",
+        dhcpd_enabled: "Enabled",
+        dhcpd_start: "Pool start",
+        dhcpd_end: "Pool end",
+        dhcpd_lease: "Lease [s]",
+        dhcpd_clear: "Clear leases",
+        dhcpd_mac: "MAC address",
+        dhcpd_remaining: "Remaining [s]",
+        dhcpd_ip_err: "Invalid DHCP server IP range or options",
+        dhcpd_lease_err: "DHCP lease time must be 60-65535 seconds",
+        dhcpd_client_q: "Start DHCP server?",
+        dhcpd_client_d: "DHCP client mode is enabled. Enabling the DHCP server will stop the client.",
         sy_time: "Time",
         sy_ntp: "NTP",
         sy_ntpsrv: "NTP server",
@@ -637,6 +649,18 @@ var LANG = {
         bw_in_err: "入力制限は 0.016〜10000 Mbit/s の範囲で指定してください",
         bw_out_err: "出力制限は 0.016〜10000 Mbit/s の範囲で指定してください",
         sy_network: "ネットワーク",
+        dhcpd_title: "DHCP サーバー",
+        dhcpd_enabled: "有効",
+        dhcpd_start: "プール開始",
+        dhcpd_end: "プール終了",
+        dhcpd_lease: "リース時間 [秒]",
+        dhcpd_clear: "リースをクリア",
+        dhcpd_mac: "MACアドレス",
+        dhcpd_remaining: "残り時間 [秒]",
+        dhcpd_ip_err: "DHCPサーバーのIP範囲またはオプションが不正です",
+        dhcpd_lease_err: "DHCPリース時間は60〜65535秒で指定してください",
+        dhcpd_client_q: "DHCPサーバーを開始しますか?",
+        dhcpd_client_d: "DHCPクライアントが有効です。DHCPサーバーを有効にするとクライアントを停止します。",
         sy_mode: "アドレス設定",
         sy_static: "静的",
         sy_dhcp_t: "DHCP でアドレスを取得",
@@ -2532,6 +2556,11 @@ var CONF_CMDS = [
     /^lldp\s+(on|off)$/,
     /^loopdetect\s+(on|off)$/,
     /^loopdetect\s+[1-9]\s+(enable|disable)$/,
+    /^dhcpd\s+(on|off)$/,
+    /^dhcpd\s+pool\s+(\d{1,3}\.){3}\d{1,3}\s+(\d{1,3}\.){3}\d{1,3}$/,
+    /^dhcpd\s+(netmask|gateway)\s+(\d{1,3}\.){3}\d{1,3}$/,
+    /^dhcpd\s+dns\s+(\d{1,3}\.){3}\d{1,3}(\s+(\d{1,3}\.){3}\d{1,3})?$/,
+    /^dhcpd\s+lease\s+\d{2,5}$/,
     /^bw\s+(in|out)\s+\d+\s+\S+$/,
     /^storm\s+\d+\s+(bcast|mcast|ucast|umcast)\s+(off|\d+\s+(pps|kbps))$/,
 ];
@@ -5041,8 +5070,12 @@ $("sy-apply").addEventListener("click", function() {
         cmds.push("hostname " + hn);
     }
     var toDhcp = dhcp && S.info.ip_source !== "dhcp";
-    if (toDhcp) cmds.push("dns server 0.0.0.0\nip dhcp");
-    else if (!dhcp) cmds.push("ip " + ip + "\nnetmask " + mask + "\ngw " + gw + "\ndns server " + (d1 || "0.0.0.0") + (d2 ? " " + d2 : ""));
+    if (toDhcp) cmds.push("dhcpd off\ndns server 0.0.0.0\nip dhcp");
+    else if (!dhcp) {
+        if (ip !== S.info.ip_address || mask !== S.info.ip_netmask || gw !== S.info.ip_gateway)
+            cmds.push("dhcpd off");
+        cmds.push("ip " + ip + "\nnetmask " + mask + "\ngw " + gw + "\ndns server " + (d1 || "0.0.0.0") + (d2 ? " " + d2 : ""));
+    }
     if (!cmds.length) return;
     var changingIp = !dhcp && ip !== S.info.ip_address;
     confirmModal(toDhcp ? t("sy_dhcp_q") : t("sy_net_q"), toDhcp ? t("sy_dhcp_d") : changingIp ? t("sy_net_d", {
@@ -5095,6 +5128,94 @@ $("sy-sesstmo").addEventListener("change", function() {
         sysLoad()
     });
 });
+
+function dhcpdLoad() {
+    return getJSON("/dhcpd.json").then(function(s) {
+        if (!$("dhcpd-card").dataset.dirty) {
+            $("dhcpd-en").checked = !!s.on;
+            $("dhcpd-start").value = s.poolStart;
+            $("dhcpd-end").value = s.poolEnd;
+            $("dhcpd-mask").value = s.netmask;
+            $("dhcpd-gw").value = s.gateway;
+            $("dhcpd-dns1").value = s.dns1 === "0.0.0.0" ? "" : s.dns1;
+            $("dhcpd-dns2").value = s.dns2 === "0.0.0.0" ? "" : s.dns2;
+            $("dhcpd-lease").value = s.leaseTime;
+        }
+        var tb = $("dhcpd-table").tBodies[0];
+        tb.innerHTML = "";
+        s.leases.forEach(function(l) {
+            var tr = tb.insertRow();
+            tr.insertCell().textContent = l.mac;
+            tr.insertCell().textContent = l.ip;
+            tr.insertCell().textContent = l.state;
+            tr.insertCell().textContent = l.remaining;
+            tr.insertCell().appendChild(h("button", {
+                class: "ctl",
+                text: t("c_delete"),
+                onclick: function() {
+                    postCmd("dhcpd clear " + l.mac).then(dhcpdLoad).catch(function() {});
+                }
+            }));
+        });
+    });
+}
+
+["dhcpd-en", "dhcpd-start", "dhcpd-end", "dhcpd-mask", "dhcpd-gw",
+ "dhcpd-dns1", "dhcpd-dns2", "dhcpd-lease"].forEach(function(id) {
+    $(id).addEventListener("change", function() {
+        $("dhcpd-card").dataset.dirty = "1";
+    });
+    $(id).addEventListener("input", function() {
+        $("dhcpd-card").dataset.dirty = "1";
+    });
+});
+
+$("dhcpd-apply").addEventListener("click", function() {
+    var start = $("dhcpd-start").value.trim(),
+        end = $("dhcpd-end").value.trim(),
+        mask = $("dhcpd-mask").value.trim(),
+        gw = $("dhcpd-gw").value.trim(),
+        dns1 = $("dhcpd-dns1").value.trim() || "0.0.0.0",
+        dns2 = $("dhcpd-dns2").value.trim() || "0.0.0.0",
+        lease = +$("dhcpd-lease").value;
+    if (![start, end, mask, gw, dns1, dns2].every(okIp)) {
+        toast(t("dhcpd_ip_err"), "err");
+        return;
+    }
+    if (lease < 60 || lease > 65535) {
+        toast(t("dhcpd_lease_err"), "err");
+        return;
+    }
+    var cmds = [
+        "dhcpd netmask " + mask,
+        "dhcpd pool " + start + " " + end,
+        "dhcpd gateway " + gw,
+        "dhcpd dns " + dns1 + " " + dns2,
+        "dhcpd lease " + lease,
+        "dhcpd " + ($("dhcpd-en").checked ? "on" : "off")
+    ];
+    if ($("dhcpd-en").checked && S.info.ip_source === "dhcp") {
+        cmds.unshift("ip " + S.info.ip_address, "netmask " + S.info.ip_netmask,
+                     "gw " + S.info.ip_gateway);
+    }
+    function apply() {
+        delete $("dhcpd-card").dataset.dirty;
+        postCmds(cmds).then(dhcpdLoad).catch(function() {
+            $("dhcpd-card").dataset.dirty = "1";
+        });
+    }
+    if ($("dhcpd-en").checked && S.info.ip_source === "dhcp")
+        confirmModal(t("dhcpd_client_q"), t("dhcpd_client_d"), apply);
+    else
+        apply();
+});
+$("dhcpd-clearall").addEventListener("click", function() {
+    postCmd("dhcpd clear").then(dhcpdLoad).catch(function() {});
+});
+var dhcpdPoller = new Poller(function() {
+    return dhcpdLoad().catch(function() {})
+}, 3000);
+
 $("sy-pwapply").addEventListener("click", function() {
     var a = $("sy-pw1").value,
         b = $("sy-pw2").value,
@@ -5269,11 +5390,13 @@ tabHooks.system = {
     enter: function() {
         sysLoad();
         ntpLoad();
+        dhcpdPoller.start();
         clearInterval(ntpTimer);
         ntpTimer = setInterval(ntpTick, 1000)
     },
     leave: function() {
         clearInterval(ntpTimer)
+        dhcpdPoller.stop()
     },
 };
 
@@ -5290,12 +5413,14 @@ var CONF_OVERWRITE = [
     /^stp\s+(port\s+\d{1,2}|lag\s+[1-4])\s+(edge|cost|prio|guard|filter|p2p)\b/,
     /^igmp\b/, /^mtu\s+\d{1,2}\b/, /^storm\s+\d{1,2}\s+(bcast|mcast|ucast|umcast)\b/,
     /^loopdetect\s+[1-9]\b/,
+    /^dhcpd\s+(pool|netmask|gateway|dns|lease)\b/,
 ];
-var CONF_TOGGLE = [/^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|off)$/, /^(lldp)\s+(on|off)$/, /^(loopdetect)\s+(on|off)$/, /^(stp\s+(port\s+\d{1,2}|lag\s+[1-4]))\s+(on|off)$/];
+var CONF_TOGGLE = [/^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|off)$/, /^(lldp)\s+(on|off)$/, /^(loopdetect)\s+(on|off)$/, /^(dhcpd)\s+(on|off)$/, /^(stp\s+(port\s+\d{1,2}|lag\s+[1-4]))\s+(on|off)$/];
 
 function mergeConf(base, texts) {
     var conf = base.slice();
     var seenLoop = {};
+    var seenDhcpd = {};
     var normalized = [];
     for (var b = conf.length - 1; b >= 0; b--) {
         var lm = conf[b].match(/^loopdetect(?: ([1-9]))? (?:on|off|enable|disable)$/);
@@ -5303,6 +5428,12 @@ function mergeConf(base, texts) {
             var lk = lm[1] || "global";
             if (seenLoop[lk]) continue;
             seenLoop[lk] = true;
+        }
+        var dm = conf[b].match(/^dhcpd (on|off|pool|netmask|gateway|dns|lease)(?: |$)/);
+        if (dm) {
+            var dk = dm[1] === "on" || dm[1] === "off" ? "global" : dm[1];
+            if (seenDhcpd[dk]) continue;
+            seenDhcpd[dk] = true;
         }
         normalized.unshift(conf[b]);
     }
