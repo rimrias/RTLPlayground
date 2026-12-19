@@ -164,6 +164,7 @@ typedef unsigned short uip_stats_t;
  * \hideinitializer
  */
 #define UIP_CONF_UDP             1
+#define UIP_CONF_BROADCAST       1
 
 /**
  * UDP checksums on or off
