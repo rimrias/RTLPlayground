@@ -136,6 +136,8 @@ int main(void)
 	CHECK(dhcpd_start(), "DHCPD starts with a valid configuration");
 	CHECK(request(1, mac, 0) > sizeof(*p), "DISCOVER produces an OFFER");
 	CHECK(request(1, mac, 0) >= 300, "OFFER is padded to the DHCP minimum packet length");
+	CHECK(dhcpd_output_unicast && !memcmp(dhcpd_output_mac, mac, 6),
+	      "OFFER requests L2 unicast to the client MAC");
 	CHECK(p->op == 2 && p->yiaddr[0] == 192 && p->yiaddr[3] == 100,
 	      "the first free address is offered");
 	CHECK(dhcpd_lease_count() == 1 && dhcpd_state.leases[0].state == DHCPD_LEASE_OFFERED,

@@ -44,6 +44,8 @@ struct dhcpd_state_t {
 };
 
 extern __xdata struct dhcpd_state_t dhcpd_state;
+extern __xdata bool dhcpd_output_unicast;
+extern __xdata uint8_t dhcpd_output_mac[6];
 
 void dhcpd_init(void) __banked __reentrant;
 void dhcpd_sync_defaults(void) __banked __reentrant;

@@ -913,6 +913,10 @@ void delay(uint16_t t)
  */
 void tcpip_output(void)
 {
+	if (dhcpd_output_unicast) {
+		memcpy(FRAME->dst.addr, dhcpd_output_mac, MAC_ADDR_LEN);
+		dhcpd_output_unicast = false;
+	}
 	// Add TX-TAG
 	FRAME->tx_seq = tx_seq++;
 	FRAME->chksum_flags = 0x07;    // Enable all checksums

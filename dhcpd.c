@@ -56,6 +56,8 @@ struct dhcpd_pkt {
 #define DHCPD_OPT ((__xdata uint8_t *)(uip_appdata) + sizeof(struct dhcpd_pkt))
 
 __xdata struct dhcpd_state_t dhcpd_state;
+__xdata bool dhcpd_output_unicast;
+__xdata uint8_t dhcpd_output_mac[6];
 extern __xdata struct dhcp_state dhcp_state;
 extern __xdata uip_ipaddr_t uip_hostaddr, uip_draddr, uip_netmask;
 static __xdata struct timer dhcpd_second;
@@ -358,6 +360,7 @@ void dhcpd_stop(void) __banked __reentrant
 		dhcpd_state.conn = 0;
 	}
 	dhcpd_state.enabled = DHCPD_OFF;
+	dhcpd_output_unicast = false;
 	dhcpd_clear_all();
 }
 
@@ -484,6 +487,8 @@ static void dhcpd_reply(int8_t index, uint8_t type) __reentrant
 
 	xid = DHCPD_P->xid;
 	memcpy(mac, DHCPD_P->chaddr, 6);
+	memcpy(dhcpd_output_mac, mac, 6);
+	dhcpd_output_unicast = true;
 	lease = 0;
 	if (index >= 0)
 		lease = &dhcpd_state.leases[index];
