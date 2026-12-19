@@ -76,9 +76,10 @@ static __xdata uint8_t * __xdata dhcpd_option_ptr;
 
 static bool netmask_valid(__xdata uint8_t *mask) __reentrant
 {
-	static __xdata bool zero_seen = false;
+	static __xdata bool zero_seen;
 	static __xdata uint8_t i;
 	static __xdata uint8_t bit;
+	zero_seen = false;
 	for (i = 0; i < 4; i++) {
 		for (bit = 0x80; bit; bit >>= 1) {
 			static __xdata bool set;
@@ -144,9 +145,10 @@ static bool pool_has_reserved_address(void) __reentrant
 static uint8_t pool_size(void) __reentrant
 {
 	static __xdata uint8_t ip[4];
-	static __xdata uint8_t n = 0;
+	static __xdata uint8_t n;
 	static __xdata bool ok;
 
+	n = 0;
 	memcpy(ip, dhcpd_state.pool_start, 4);
 	while (n < DHCPD_MAX_LEASES + 1) {
 		n++;
@@ -206,8 +208,9 @@ bool dhcpd_clear_mac(__xdata uint8_t *mac) __banked __reentrant
 
 uint8_t dhcpd_lease_count(void) __banked __reentrant
 {
-	static __xdata uint8_t n = 0;
+	static __xdata uint8_t n;
 	static __xdata uint8_t i;
+	n = 0;
 	for (i = 0; i < DHCPD_MAX_LEASES; i++)
 		if (dhcpd_state.leases[i].state == DHCPD_LEASE_OFFERED
 		    || dhcpd_state.leases[i].state == DHCPD_LEASE_BOUND)
@@ -238,6 +241,7 @@ bool dhcpd_pool_set(__xdata uint8_t *start, __xdata uint8_t *end) __banked __ree
 	}
 	if (!DHCPD_IP_EQUAL(old_start, start) || !DHCPD_IP_EQUAL(old_end, end))
 		dhcpd_clear_all();
+	dhcpd_state.configured = 1;
 	return true;
 }
 
@@ -249,6 +253,7 @@ bool dhcpd_netmask_set(__xdata uint8_t *ip) __banked __reentrant
 		return true;
 	dhcpd_stop();
 	memcpy(dhcpd_state.netmask, ip, 4);
+	dhcpd_state.configured = 1;
 	return true;
 }
 
@@ -270,6 +275,7 @@ bool dhcpd_gateway_set(__xdata uint8_t *ip) __banked __reentrant
 		return true;
 	dhcpd_stop();
 	memcpy(dhcpd_state.gateway, ip, 4);
+	dhcpd_state.configured = 1;
 	return true;
 }
 
@@ -277,6 +283,7 @@ bool dhcpd_dns_set(__xdata uint8_t *primary, __xdata uint8_t *secondary) __banke
 {
 	memcpy(dhcpd_state.dns1, primary, 4);
 	memcpy(dhcpd_state.dns2, secondary, 4);
+	dhcpd_state.configured = 1;
 	return true;
 }
 
@@ -285,6 +292,7 @@ bool dhcpd_lease_set(uint32_t seconds) __banked __reentrant
 	if (seconds < 60)
 		return false;
 	dhcpd_state.lease_time = seconds;
+	dhcpd_state.configured = 1;
 	return true;
 }
 
@@ -305,8 +313,26 @@ void dhcpd_init(void) __banked __reentrant
 	timer_set(&dhcpd_second, SYS_TICK_HZ);
 }
 
+void dhcpd_sync_defaults(void) __banked __reentrant
+{
+	if (dhcpd_state.configured)
+		return;
+	memcpy(dhcpd_state.netmask, uip_netmask, 4);
+	memcpy(dhcpd_state.gateway, uip_draddr, 4);
+	memcpy(dhcpd_state.pool_start, uip_hostaddr, 4);
+	memcpy(dhcpd_state.pool_end, uip_hostaddr, 4);
+	dhcpd_state.pool_start[3] = 100;
+	dhcpd_state.pool_end[3] = 115;
+	if (((__xdata uint8_t *)uip_hostaddr)[3] >= 100
+	    && ((__xdata uint8_t *)uip_hostaddr)[3] <= 115) {
+		dhcpd_state.pool_start[3] = 200;
+		dhcpd_state.pool_end[3] = 215;
+	}
+}
+
 bool dhcpd_start(void) __banked __reentrant
 {
+	dhcpd_sync_defaults();
 	if (dhcpd_state.enabled && dhcpd_valid_config())
 		return true;
 	if (dhcpd_state.enabled)
@@ -540,10 +566,11 @@ static void dhcpd_decline(void) __reentrant
 {
 	static __xdata uint8_t * __xdata value;
 	static __xdata uint16_t offset;
-	static __xdata uint8_t length = 0;
+	static __xdata uint8_t length;
 	static __xdata int8_t index;
 
 	index = dhcpd_find_mac(DHCPD_P->chaddr);
+	length = 0;
 	offset = dhcpd_find_option(DHCP_OPT_REQUEST_IP, &length);
 	value = 0;
 	if (offset)
@@ -559,11 +586,12 @@ static void dhcpd_decline(void) __reentrant
 void dhcpd_callback(uint16_t lport) __banked __reentrant
 {
 	static __xdata uint8_t * __xdata value;
-	static __xdata uint8_t value_len = 0;
+	static __xdata uint8_t value_len;
 	static __xdata uint16_t offset;
 	static __xdata int8_t index;
 	static __xdata uint8_t message;
 
+	value_len = 0;
 	if (!dhcpd_state.enabled || !dhcpd_state.conn
 	    || lport != dhcpd_state.conn->lport || !uip_newdata())
 		return;
@@ -604,7 +632,8 @@ void dhcpd_callback(uint16_t lport) __banked __reentrant
 		}
 		{
 			static __xdata uint8_t * __xdata server_id;
-			static __xdata uint8_t server_id_len = 0;
+			static __xdata uint8_t server_id_len;
+			server_id_len = 0;
 			offset = dhcpd_find_option(DHCP_OPT_SERVER_ID, &server_id_len);
 			server_id = 0;
 			if (offset)

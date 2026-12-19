@@ -116,6 +116,22 @@ int main(void)
 	uint8_t *o = buf + sizeof(*p);
 
 	reset();
+	{
+		uint8_t configured_host[4] = { 192, 168, 10, 247 };
+		uint8_t configured_gw[4] = { 192, 168, 10, 1 };
+		uint8_t mask[4] = { 255, 255, 255, 0 };
+		memcpy((uint8_t *)uip_hostaddr, configured_host, 4);
+		memcpy((uint8_t *)uip_draddr, configured_gw, 4);
+		memcpy((uint8_t *)uip_netmask, mask, 4);
+		CHECK(!dhcpd_state.configured && dhcpd_start(),
+		      "management-subnet changes resync unconfigured DHCPD defaults");
+		CHECK(dhcpd_state.pool_start[2] == 10 && dhcpd_state.pool_start[3] == 100
+		      && dhcpd_state.pool_end[3] == 115,
+		      "the default pool follows the current management subnet");
+	}
+
+	reset();
+	CHECK(dhcpd_valid_config(), "default DHCPD configuration is valid");
 	CHECK(dhcpd_pool_set(start, end), "a valid two-address pool is accepted");
 	CHECK(dhcpd_start(), "DHCPD starts with a valid configuration");
 	CHECK(request(1, mac, 0) > sizeof(*p), "DISCOVER produces an OFFER");
