@@ -552,6 +552,10 @@ static void dhcpd_reply(int8_t index, uint8_t type) __reentrant
 	}
 	*p++ = DHCP_OPT_END;
 	pos++;
+	while (pos < 300) {
+		*p++ = 0;
+		pos++;
+	}
 	uip_udp_send(pos);
 }
 

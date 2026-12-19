@@ -135,6 +135,7 @@ int main(void)
 	CHECK(dhcpd_pool_set(start, end), "a valid two-address pool is accepted");
 	CHECK(dhcpd_start(), "DHCPD starts with a valid configuration");
 	CHECK(request(1, mac, 0) > sizeof(*p), "DISCOVER produces an OFFER");
+	CHECK(request(1, mac, 0) >= 300, "OFFER is padded to the DHCP minimum packet length");
 	CHECK(p->op == 2 && p->yiaddr[0] == 192 && p->yiaddr[3] == 100,
 	      "the first free address is offered");
 	CHECK(dhcpd_lease_count() == 1 && dhcpd_state.leases[0].state == DHCPD_LEASE_OFFERED,
