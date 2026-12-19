@@ -6,8 +6,9 @@
 
 #define LOOP_MAC_LAST		0x0f
 #define LOOP_ETHERTYPE		0x9000
-#define LOOP_VERSION		1
+#define LOOP_VERSION		2
 #define LOOP_INTERVAL_TICKS	(2 * SYS_TICK_HZ)
+#define LOOP_TOKEN_LENGTH	4
 #define LOOP_TX_MAGIC0		0x52
 #define LOOP_TX_MAGIC1		0x54
 #define LOOP_TX_MAGIC2		0x4c

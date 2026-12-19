@@ -32,11 +32,22 @@ static uint16_t clear_calls;
 static uint16_t flush_calls;
 static uint16_t fdb_updates;
 static uint16_t last_fdb_pmask;
+static uint32_t random_serial;
+static uint8_t random_token[LOOP_TOKEN_LENGTH];
 
 uint16_t port_link_mask(void) { return links; }
 void port_l2_forget_port(uint8_t port) { flush_calls++; (void)port; }
 void print_phys_port(uint8_t port) { (void)port; }
 void print_string(const char *s) { (void)s; }
+void get_random_32(void)
+{
+	random_serial++;
+	sfr_data[0] = 0xa5;
+	sfr_data[1] = 0x5a;
+	sfr_data[2] = random_serial >> 8;
+	sfr_data[3] = random_serial;
+	memcpy(random_token, sfr_data, sizeof(random_token));
+}
 
 int8_t vlan_get(uint16_t vid)
 {
@@ -94,6 +105,7 @@ static void reset(void)
 	flush_calls = 0;
 	fdb_updates = 0;
 	last_fdb_pmask = 0;
+	random_serial = 0;
 	loop_init();
 	loop_set_enabled(true);
 }
@@ -122,7 +134,9 @@ static void make_rx(uint8_t port, bool tagged)
 	uip_buf[body++] = LOOP_VERSION;
 	uip_buf[body++] = 3;
 	memcpy(&uip_buf[body], self, sizeof(self));
-	uip_len = body + sizeof(self);
+	body += sizeof(self);
+	memcpy(&uip_buf[body], random_token, sizeof(random_token));
+	uip_len = body + sizeof(random_token);
 	rx_headers[3] = port;
 }
 
@@ -130,8 +144,8 @@ int main(void)
 {
 	reset();
 	CHECK(loop_probe_ports & PMASK_9, "RTL8373 starts with all user ports eligible");
-	CHECK(fdb_updates && last_fdb_pmask == PMASK_CPU,
-	      "enabling traps the selected multicast address to the CPU");
+	CHECK(fdb_updates && last_fdb_pmask == (PMASK_CPU | PMASK_9),
+	      "enabling traps a copy to the CPU while retaining multicast forwarding");
 
 	ticks = LOOP_INTERVAL_TICKS - 1;
 	loop_tick();
@@ -144,6 +158,8 @@ int main(void)
 	CHECK(tx_frame[12] == (RTL_FRAME_TAG_ID >> 8), "the Realtek CPU tag remains distinct");
 	CHECK(tx_frame[20] == (LOOP_ETHERTYPE >> 8) && tx_frame[21] == (uint8_t)LOOP_ETHERTYPE,
 	      "the wire protocol uses the loop EtherType");
+	CHECK(!memcmp(&tx_frame[34], random_token, LOOP_TOKEN_LENGTH),
+	      "probes carry the current random token");
 
 	reset();
 	links = 0;
@@ -204,6 +220,18 @@ int main(void)
 
 	reset();
 	make_rx(4, false);
+	uip_buf[34] ^= 0x01;
+	CHECK(loop_in() && !loop_blocked_ports, "a forged fixed-value probe token is ignored");
+
+	reset();
+	make_rx(4, false);
+	loop_set_enabled(false);
+	loop_set_enabled(true);
+	CHECK(loop_in() && !loop_blocked_ports,
+	      "a token from before detection was re-enabled is ignored");
+
+	reset();
+	make_rx(4, false);
 	uip_buf[27] = CPU_LOGICAL_PORT;
 	CHECK(loop_in() && !loop_blocked_ports, "an invalid payload transmit port is ignored");
 
@@ -211,6 +239,12 @@ int main(void)
 	make_rx(4, false);
 	uip_len--;
 	CHECK(loop_in() && !loop_blocked_ports, "a truncated probe is ignored");
+
+	reset();
+	make_rx(4, true);
+	uip_len = TRAP_RX_HDR_SIZE + 2;
+	CHECK(loop_in() && !loop_blocked_ports && !uip_len,
+	      "a tagged frame shorter than its EtherType is consumed safely");
 
 	reset();
 	make_rx(0x0f, false);
