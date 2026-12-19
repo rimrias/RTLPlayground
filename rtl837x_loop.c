@@ -25,6 +25,7 @@ struct loop_payload {
 	uint8_t version;
 	uint8_t tx_port;
 	uint8_t switch_id[MAC_ADDR_LEN];
+	uint8_t token[LOOP_TOKEN_LENGTH];
 };
 
 struct loop_packet {
@@ -46,6 +47,7 @@ __xdata uint16_t loop_blocked_ports;
 __xdata uint16_t loop_detect_count;
 __xdata uint8_t loop_last_tx_port;
 __xdata uint8_t loop_last_rx_port;
+static __xdata uint8_t loop_token[LOOP_TOKEN_LENGTH];
 
 static bool loop_port_valid(uint8_t port) __reentrant
 {
@@ -61,6 +63,12 @@ static bool loop_destination(const __xdata uint8_t *mac) __reentrant
 {
 	return mac[0] == 0x01 && mac[1] == 0x80 && mac[2] == 0xc2
 	    && mac[3] == 0x00 && mac[4] == 0x00 && mac[5] == LOOP_MAC_LAST;
+}
+
+static void loop_new_token(void) __reentrant
+{
+	get_random_32();
+	memcpy(loop_token, sfr_data, sizeof(loop_token));
 }
 
 static void loop_fdb_update(uint16_t pmask) __reentrant
@@ -85,7 +93,7 @@ void loop_reconfigure(void) __banked
 
 	if (!loop_enabled && !loop_fdb_trapped)
 		return;
-	loop_fdb_update(loop_enabled ? PMASK_CPU : user_mask);
+	loop_fdb_update(loop_enabled ? (PMASK_CPU | user_mask) : user_mask);
 	loop_fdb_trapped = loop_enabled;
 }
 
@@ -117,6 +125,7 @@ static void loop_build_frame(uint8_t port) __reentrant
 	payload->version = LOOP_VERSION;
 	payload->tx_port = port;
 	memcpy(payload->switch_id, uip_ethaddr.addr, MAC_ADDR_LEN);
+	memcpy(payload->token, loop_token, sizeof(loop_token));
 
 	uip_len = sizeof(struct loop_packet);
 }
@@ -131,11 +140,14 @@ void loop_init(void) __banked
 	loop_detect_count = 0;
 	loop_last_tx_port = 0xff;
 	loop_last_rx_port = 0xff;
+	loop_new_token();
 	timer_set(&loop_timer, LOOP_INTERVAL_TICKS);
 }
 
 void loop_set_enabled(bool enabled) __banked
 {
+	if (enabled && !loop_enabled)
+		loop_new_token();
 	loop_enabled = enabled;
 	loop_reconfigure();
 	timer_restart(&loop_timer);
@@ -160,6 +172,7 @@ void loop_tick(void) __banked
 	if (!loop_enabled || !timer_expired(&loop_timer))
 		return;
 	timer_reset(&loop_timer);
+	loop_new_token();
 
 	links = port_link_mask();
 	eligible = loop_probe_ports & links & ~loop_blocked_ports;
@@ -206,8 +219,13 @@ bool loop_in(void) __banked
 	if (!loop_enabled || uip_len < TRAP_RX_HDR_SIZE + 2)
 		return false;
 	body = TRAP_RX_BODY();
-	if (!loop_destination(uip_buf)
-	    || uip_buf[body] != (LOOP_ETHERTYPE >> 8)
+	if (!loop_destination(uip_buf))
+		return false;
+	if ((uint16_t)body + 2 > frame_len) {
+		uip_len = 0;
+		return true;
+	}
+	if (uip_buf[body] != (LOOP_ETHERTYPE >> 8)
 	    || uip_buf[body + 1] != (uint8_t)LOOP_ETHERTYPE)
 		return false;
 
@@ -221,6 +239,7 @@ bool loop_in(void) __banked
 	    || payload->version != LOOP_VERSION
 	    || !loop_mac_is_self(LOOP_I->src.addr)
 	    || !loop_mac_is_self(payload->switch_id)
+	    || memcmp(payload->token, loop_token, sizeof(loop_token))
 	    || !loop_port_valid(payload->tx_port))
 		return true;
 
