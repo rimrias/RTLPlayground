@@ -5187,6 +5187,7 @@ $("dhcpd-apply").addEventListener("click", function() {
         return;
     }
     var cmds = [
+        "dhcpd off",
         "dhcpd netmask " + mask,
         "dhcpd pool " + start + " " + end,
         "dhcpd gateway " + gw,

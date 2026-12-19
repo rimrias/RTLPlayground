@@ -183,7 +183,9 @@ bool dhcpd_valid_config(void) __banked __reentrant
 		return false;
 	if (!DHCPD_IP_LE(dhcpd_state.pool_start, dhcpd_state.pool_end))
 		return false;
-	if (pool_size() > DHCPD_MAX_LEASES || pool_has_host() || pool_has_reserved_address())
+	if (pool_size() > DHCPD_MAX_LEASES || pool_has_host() || pool_has_reserved_address()
+	    || (DHCPD_IP_LE(dhcpd_state.pool_start, dhcpd_state.gateway)
+		&& DHCPD_IP_LE(dhcpd_state.gateway, dhcpd_state.pool_end)))
 		return false;
 	return DHCPD_SAME_SUBNET(dhcpd_state.pool_start, host, dhcpd_state.netmask)
 	    && DHCPD_SAME_SUBNET(dhcpd_state.pool_end, host, dhcpd_state.netmask)
@@ -233,6 +235,9 @@ bool dhcpd_pool_set(__xdata uint8_t *start, __xdata uint8_t *end) __banked __ree
 	memcpy(host, uip_hostaddr, 4);
 	valid = DHCPD_IP_LE(start, end) && pool_size() <= DHCPD_MAX_LEASES
 	     && !(DHCPD_IP_LE(start, host) && DHCPD_IP_LE(host, end))
+	     && (!dhcpd_state.enabled
+		 || !(DHCPD_IP_LE(start, dhcpd_state.gateway)
+		      && DHCPD_IP_LE(dhcpd_state.gateway, end)))
 	     && DHCPD_SAME_SUBNET(start, host, dhcpd_state.netmask)
 	     && DHCPD_SAME_SUBNET(end, host, dhcpd_state.netmask)
 	     && !pool_has_reserved_address();
@@ -270,7 +275,8 @@ bool dhcpd_gateway_set(__xdata uint8_t *ip) __banked __reentrant
 	}
 	if (!DHCPD_SAME_SUBNET(ip, host, dhcpd_state.netmask)
 	    || DHCPD_IP_EQUAL(ip, host) || DHCPD_IP_EQUAL(ip, network) || DHCPD_IP_EQUAL(ip, broadcast)
-	    || (DHCPD_IP_LE(dhcpd_state.pool_start, ip)
+	    || (dhcpd_state.enabled
+		&& DHCPD_IP_LE(dhcpd_state.pool_start, ip)
 		&& DHCPD_IP_LE(ip, dhcpd_state.pool_end)))
 		return false;
 	if (DHCPD_IP_EQUAL(dhcpd_state.gateway, ip))
@@ -483,12 +489,14 @@ static void dhcpd_reply(int8_t index, uint8_t type) __reentrant
 	static __xdata uint8_t * __xdata p;
 	static __xdata uint16_t pos;
 	static __xdata uint32_t xid;
+	static __xdata uint16_t flags;
 	static __xdata uint8_t mac[6];
 
 	xid = DHCPD_P->xid;
+	flags = DHCPD_P->flags;
 	memcpy(mac, DHCPD_P->chaddr, 6);
 	memcpy(dhcpd_output_mac, mac, 6);
-	dhcpd_output_unicast = true;
+	dhcpd_output_unicast = !(flags & HTONS(0x8000));
 	lease = 0;
 	if (index >= 0)
 		lease = &dhcpd_state.leases[index];
@@ -497,6 +505,7 @@ static void dhcpd_reply(int8_t index, uint8_t type) __reentrant
 	DHCPD_P->htype = DHCP_HW_TYPE_ETH;
 	DHCPD_P->hlen = 6;
 	DHCPD_P->xid = xid;
+	DHCPD_P->flags = flags;
 	memcpy(DHCPD_P->chaddr, mac, 6);
 	DHCPD_P->cookie[0] = 0x63;
 	DHCPD_P->cookie[1] = 0x82;
@@ -577,16 +586,26 @@ static void dhcpd_decline(void) __reentrant
 	static __xdata uint16_t offset;
 	static __xdata uint8_t length;
 	static __xdata int8_t index;
+	static __xdata uint8_t * __xdata server_id;
+	static __xdata uint8_t server_id_length;
 
+	server_id_length = 0;
+	offset = dhcpd_find_option(DHCP_OPT_SERVER_ID, &server_id_length);
+	server_id = 0;
+	if (offset)
+		server_id = (__xdata uint8_t *)uip_appdata + offset;
+	if (!offset || server_id_length != 4
+	    || !DHCPD_IP_EQUAL(server_id, (__xdata uint8_t *)uip_hostaddr))
+		return;
 	index = dhcpd_find_mac(DHCPD_P->chaddr);
 	length = 0;
 	offset = dhcpd_find_option(DHCP_OPT_REQUEST_IP, &length);
 	value = 0;
 	if (offset)
 		value = (__xdata uint8_t *)uip_appdata + offset;
-	if (index < 0 && offset && length == 4)
-		index = dhcpd_find_ip(value);
-	if (index < 0)
+	if (index < 0 || !offset || length != 4
+	    || dhcpd_state.leases[index].state != DHCPD_LEASE_OFFERED
+	    || !DHCPD_IP_EQUAL(value, dhcpd_state.leases[index].ip))
 		return;
 	dhcpd_state.leases[index].state = DHCPD_LEASE_DECLINED;
 	dhcpd_state.leases[index].remaining = DHCPD_DECLINE_TIME;

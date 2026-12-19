@@ -38,6 +38,7 @@ struct dhcp_state dhcp_state;
 static struct uip_udp_conn conn;
 static uint16_t send_len;
 static int stop_client_calls;
+static uint16_t request_flags;
 
 void timer_set(struct timer *t, clock_time_t interval);
 
@@ -69,6 +70,7 @@ static void reset(void)
 	send_len = 0;
 	stop_client_calls = 0;
 	dhcp_state.state = DHCP_OFF;
+	request_flags = 0;
 	dhcpd_init();
 }
 
@@ -82,6 +84,7 @@ static uint16_t request(uint8_t type, const uint8_t mac[6], const uint8_t reques
 	p->htype = 1;
 	p->hlen = 6;
 	p->xid = 0x12345678;
+	p->flags = HTONS(request_flags);
 	memcpy(p->chaddr, mac, 6);
 	if (type == 3 && !requested && dhcpd_lease_count()) {
 		memcpy(p->ciaddr, dhcpd_state.leases[0].ip, 4);
@@ -89,6 +92,11 @@ static uint16_t request(uint8_t type, const uint8_t mac[6], const uint8_t reques
 	p->cookie[0] = 0x63; p->cookie[1] = 0x82;
 	p->cookie[2] = 0x53; p->cookie[3] = 0x63;
 	*o++ = 53; *o++ = 1; *o++ = type;
+	if (type == 4) {
+		*o++ = 54; *o++ = 4;
+		memcpy(o, (uint8_t *)uip_hostaddr, 4);
+		o += 4;
+	}
 	if (requested) {
 		*o++ = 50; *o++ = 4;
 		memcpy(o, requested, 4);
@@ -117,6 +125,17 @@ int main(void)
 
 	reset();
 	{
+		uint8_t mask16[4] = { 255, 255, 0, 0 };
+		uint8_t gateway[4] = { 192, 168, 1, 1 };
+		uint8_t gw_start[4] = { 192, 168, 1, 1 };
+		uint8_t gw_end[4] = { 192, 168, 1, 2 };
+		CHECK(dhcpd_netmask_set(mask16) && dhcpd_gateway_set(gateway)
+		      && dhcpd_pool_set(gw_start, gw_end)
+		      && !dhcpd_valid_config(),
+		      "an intermediate pool may contain the gateway but cannot start");
+	}
+	reset();
+	{
 		uint8_t configured_host[4] = { 192, 168, 10, 247 };
 		uint8_t configured_gw[4] = { 192, 168, 10, 1 };
 		uint8_t mask[4] = { 255, 255, 255, 0 };
@@ -143,6 +162,12 @@ int main(void)
 	CHECK(dhcpd_lease_count() == 1 && dhcpd_state.leases[0].state == DHCPD_LEASE_OFFERED,
 	      "OFFERED leases are recorded");
 	CHECK(o[0] == 53 && o[2] == 2, "response contains DHCPOFFER type");
+	request_flags = 0x8000;
+	CHECK(request(1, mac, 0) > 0 && !dhcpd_output_unicast,
+	      "a client broadcast flag keeps OFFER on L2 broadcast");
+	CHECK(p->flags == HTONS(0x8000),
+	      "broadcast flag is preserved in the BOOTREPLY header");
+	request_flags = 0;
 
 	CHECK(request(3, mac, offered) > sizeof(*p), "REQUEST produces an ACK");
 	CHECK(p->op == 2 && p->yiaddr[3] == 100, "ACK retains the offered address");
@@ -164,6 +189,9 @@ int main(void)
 	reset();
 	CHECK(dhcpd_pool_set(start, end) && dhcpd_start(), "server starts for DECLINE test");
 	request(1, mac, 0);
+	request(4, mac2, offered);
+	CHECK(dhcpd_state.leases[0].state == DHCPD_LEASE_OFFERED,
+	      "an unrelated client cannot decline another client's OFFER");
 	request(4, mac, offered);
 	CHECK(dhcpd_lease_count() == 0, "DECLINE removes the active lease");
 	CHECK(request(1, mac2, 0) > sizeof(*p) && p->yiaddr[3] == 101,
