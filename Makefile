@@ -212,6 +212,7 @@ SRCS = \
 	cmd_editor.c \
 	cmd_parser.c \
 	dhcp.c \
+	dhcpd.c \
 	html_data.c \
 	rtlplayground.c \
 	boot.c \

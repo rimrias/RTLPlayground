@@ -22,6 +22,7 @@ only the following features are provided:
 - Link Aggregation Groups can be set up
 - Probe-based loop detection with receive-side port blocking
 - Detailed information on port packet statistics
+- Small DHCP server for the management subnet
 - Configuration saved to flash via the web-interface
 - Firmware updates via the web
 - Installation as a firmware upgrade from the original web-interface

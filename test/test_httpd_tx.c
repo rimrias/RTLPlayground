@@ -201,6 +201,7 @@ void send_stp_counters(void) { }
 void send_vlanlist(void) { }
 void send_lldp(void) {}
 void send_loop(void) {}
+void send_dhcpd(void) {}
 
 extern uint8_t authenticated;
 extern char session_id[];
@@ -917,6 +918,29 @@ static void scenario_udp_shorter_than_its_header(void)
 	uip_input();
 	CHECK(udp_calls == 0,
 	      "short UDP: a datagram that ends inside its header is dropped");
+	uip_udp_remove(c);
+	uip_len = 0;
+}
+
+static void scenario_udp_broadcast(void)
+{
+	uip_ipaddr_t any = { 0xffff, 0xffff };
+	struct uip_udp_conn *c;
+
+	uip_init();
+	c = uip_udp_new(&any, HTONS(68));
+	uip_udp_bind(c, HTONS(67));
+	udp_calls = 0;
+	put_udp(20 + 8 + 4);
+	UDPH->srcipaddr[0] = 0;
+	UDPH->srcipaddr[1] = 0;
+	UDPH->destipaddr[0] = 0xffff;
+	UDPH->destipaddr[1] = 0xffff;
+	UDPH->srcport = HTONS(68);
+	UDPH->destport = HTONS(67);
+	uip_input();
+	CHECK(udp_calls == 1 && udp_datalen == 4,
+	      "broadcast DHCP UDP reaches the application callback");
 	uip_udp_remove(c);
 	uip_len = 0;
 }
@@ -1751,6 +1775,7 @@ int main(int argc, char **argv)
 	scenario_login_percent_case();
 	scenario_split_content_type();
 	scenario_udp_shorter_than_its_header();
+	scenario_udp_broadcast();
 	scenario_split_header_terminator();
 	scenario_header_then_body();
 	scenario_header_with_partial_body();

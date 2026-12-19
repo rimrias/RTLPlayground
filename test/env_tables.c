@@ -18,6 +18,7 @@
 #include "rtl837x_phy.h"
 #include <test/support.h>
 #include "rtl837x_lacp.h"
+#include "dhcpd.h"
 
 /* ---- console: everything lands in out_buf (support.c) ---- */
 void print_byte(uint8_t v)
@@ -85,6 +86,17 @@ char     port_names[9][PORT_NAME_SIZE];
 struct flash_region_t flash_region;
 struct syslog_state syslog_state;
 struct dhcp_state dhcp_state;
+struct dhcpd_state_t dhcpd_state;
+void dhcpd_sync_defaults(void) {}
+void dhcpd_stop(void) {}
+uint8_t dhcpd_lease_count(void)
+{
+	uint8_t n = 0;
+	for (uint8_t i = 0; i < DHCPD_MAX_LEASES; i++)
+		if (dhcpd_state.leases[i].state != DHCPD_LEASE_FREE)
+			n++;
+	return n;
+}
 bool     stp_enabled;
 bool lldp_enabled;
 uint16_t lldp_logical_port_status;

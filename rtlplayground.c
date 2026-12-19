@@ -23,6 +23,7 @@
 #include "rtl837x_cabletest.h"
 #include "rtl837x_serdes.h"
 #include "dhcp.h"
+#include "dhcpd.h"
 #include "cmd_parser.h"
 #include "cmd_editor.h"
 #include "uip/uipopt.h"
@@ -199,6 +200,7 @@ struct nonq_frame {
 
 // The output frame structure with 802.1Q field and the padding moved before the buffer-start
 #define FRAME_Q ((__xdata struct q_frame *)&uip_buf[0])
+#define IP_OUT ((__xdata struct uip_udpip_hdr *)&uip_buf[UIP_LLH_LEN])
 
 // Ether-type of the output frame, which is the RTL tag on a CPU-tagged frame
 #define FRAME_ETHERTYPE (*(__xdata uint16_t *)&uip_buf[RTL_FRAME_DESC_SIZE + 2 * sizeof(struct uip_eth_addr)])
@@ -912,6 +914,12 @@ void delay(uint16_t t)
  */
 void tcpip_output(void)
 {
+	if (dhcpd_output_unicast) {
+		memcpy(FRAME->dst.addr, dhcpd_output_mac, MAC_ADDR_LEN);
+		memcpy(IP_OUT->destipaddr, dhcpd_output_ip, 4);
+		IP_OUT->ipchksum = 0;
+		dhcpd_output_unicast = false;
+	}
 	// Add TX-TAG
 	FRAME->tx_seq = tx_seq++;
 	FRAME->chksum_flags = 0x07;    // Enable all checksums
@@ -1282,6 +1290,7 @@ static void handle_tick(void)
 	lldp_tick();
 	health_phase(HEALTH_PH_LLDP);
 	loop_tick();
+	dhcpd_tick();
 	cabletest_tick();
 }
 
@@ -1785,6 +1794,7 @@ void main(void)
 	igmp_setup();
 	bandwidth_setup();
 	uip_init();
+	dhcpd_init();
 	uip_arp_init();
 	httpd_init();
 	lldp_init();
