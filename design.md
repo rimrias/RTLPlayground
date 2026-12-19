@@ -168,6 +168,7 @@ enum dhcpd_lease_state {
     DHCPD_LEASE_FREE,
     DHCPD_LEASE_OFFERED,
     DHCPD_LEASE_BOUND,
+    DHCPD_LEASE_DECLINED,
 };
 ```
 
@@ -237,7 +238,8 @@ NAKせず破棄する。
 
 ### 7.5 DHCPRELEASE
 
-該当MAC/IPのBOUNDリースを解放する。
+該当MAC/IPのBOUNDリースを解放する。Server Identifierが自サーバーを指し、
+`ciaddr`が保存済みリースIPと一致する場合だけ解放する。
 
 応答は送信しない。
 
@@ -325,6 +327,9 @@ remaining
 ```
 
 APIは認証済みセッションでのみアクセス可能とする。
+
+`used` と `leases[]` は、OFFERED、BOUND、DECLINEDのすべてを占有中として
+含める。DECLINEDの隔離期限中も、そのアドレスは再割当に使用しない。
 
 設定変更と解除操作は既存の `/cmd` エンドポイントを利用する。
 

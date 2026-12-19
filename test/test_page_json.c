@@ -278,7 +278,7 @@ static void t_loop(void)
 
 static void t_dhcpd(void)
 {
-	printf("[test] /dhcpd.json reports configuration and active leases\n");
+	printf("[test] /dhcpd.json reports configuration and occupied leases\n");
 	hw_reset(); out_reset();
 	memset(&dhcpd_state, 0, sizeof(dhcpd_state));
 	dhcpd_state.enabled = DHCPD_READY;
@@ -288,6 +288,8 @@ static void t_dhcpd(void)
 		const uint8_t gw[4] = { 192, 168, 2, 1 };
 		const uint8_t mask[4] = { 255, 255, 255, 0 };
 		const uint8_t mac[6] = { 0x02, 0xaa, 0xbb, 0xcc, 0xdd, 0xee };
+		const uint8_t mac2[6] = { 0x02, 0x11, 0x22, 0x33, 0x44, 0x55 };
+		uint8_t declined[4] = { 192, 168, 2, 101 };
 		memcpy(dhcpd_state.pool_start, start, 4);
 		memcpy(dhcpd_state.pool_end, end, 4);
 		memcpy(dhcpd_state.gateway, gw, 4);
@@ -296,6 +298,10 @@ static void t_dhcpd(void)
 		memcpy(dhcpd_state.leases[0].mac, mac, 6);
 		dhcpd_state.leases[0].remaining = 600;
 		dhcpd_state.leases[0].state = DHCPD_LEASE_BOUND;
+		memcpy(dhcpd_state.leases[1].ip, declined, 4);
+		memcpy(dhcpd_state.leases[1].mac, mac2, 6);
+		dhcpd_state.leases[1].remaining = 300;
+		dhcpd_state.leases[1].state = DHCPD_LEASE_DECLINED;
 		dhcpd_state.lease_time = 3600;
 	}
 	send_dhcpd();
@@ -306,6 +312,8 @@ static void t_dhcpd(void)
 	      "active lease identity is emitted");
 	CHECK(has("\"state\":\"bound\"") && has("\"remaining\":600"),
 	      "lease state and remaining time are emitted");
+	CHECK(has("\"used\":2") && has("\"state\":\"declined\"") && has("\"remaining\":300"),
+	      "declined addresses are included in occupied lease reporting");
 	CHECK(balanced(), "valid JSON");
 }
 

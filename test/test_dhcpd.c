@@ -39,6 +39,8 @@ static struct uip_udp_conn conn;
 static uint16_t send_len;
 static int stop_client_calls;
 static uint16_t request_flags;
+static uint8_t release_server_id_valid;
+static uint8_t release_ciaddr_valid;
 
 void timer_set(struct timer *t, clock_time_t interval);
 
@@ -71,6 +73,8 @@ static void reset(void)
 	stop_client_calls = 0;
 	dhcp_state.state = DHCP_OFF;
 	request_flags = 0;
+	release_server_id_valid = 1;
+	release_ciaddr_valid = 1;
 	dhcpd_init();
 }
 
@@ -86,15 +90,18 @@ static uint16_t request(uint8_t type, const uint8_t mac[6], const uint8_t reques
 	p->xid = 0x12345678;
 	p->flags = HTONS(request_flags);
 	memcpy(p->chaddr, mac, 6);
-	if (type == 3 && !requested && dhcpd_lease_count()) {
+	if ((type == 3 || type == 7) && !requested && dhcpd_lease_count()
+	    && (type != 7 || release_ciaddr_valid)) {
 		memcpy(p->ciaddr, dhcpd_state.leases[0].ip, 4);
 	}
 	p->cookie[0] = 0x63; p->cookie[1] = 0x82;
 	p->cookie[2] = 0x53; p->cookie[3] = 0x63;
 	*o++ = 53; *o++ = 1; *o++ = type;
-	if (type == 4) {
+	if (type == 4 || type == 7) {
 		*o++ = 54; *o++ = 4;
 		memcpy(o, (uint8_t *)uip_hostaddr, 4);
+		if (type == 7 && !release_server_id_valid)
+			o[3] ^= 1;
 		o += 4;
 	}
 	if (requested) {
@@ -123,6 +130,19 @@ int main(void)
 	struct packet *p = (struct packet *)buf;
 	uint8_t *o = buf + sizeof(*p);
 
+	dhcpd_output_unicast = true;
+	reset();
+	CHECK(!dhcpd_output_unicast,
+	      "DHCPD initialization clears stale unicast output state");
+	{
+		uint8_t invalid_mask[4] = { 255, 0, 255, 0 };
+		CHECK(!dhcpd_netmask_set(invalid_mask),
+		      "a non-contiguous DHCPD netmask is rejected directly");
+		memcpy((uint8_t *)uip_netmask, invalid_mask, 4);
+		dhcpd_sync_defaults();
+		CHECK(!dhcpd_valid_config(),
+		      "an invalid management netmask is rejected as a DHCPD default");
+	}
 	reset();
 	{
 		uint8_t mask16[4] = { 255, 255, 0, 0 };
@@ -155,8 +175,9 @@ int main(void)
 	CHECK(dhcpd_start(), "DHCPD starts with a valid configuration");
 	CHECK(request(1, mac, 0) > sizeof(*p), "DISCOVER produces an OFFER");
 	CHECK(request(1, mac, 0) >= 300, "OFFER is padded to the DHCP minimum packet length");
-	CHECK(dhcpd_output_unicast && !memcmp(dhcpd_output_mac, mac, 6),
-	      "OFFER requests L2 unicast to the client MAC");
+	CHECK(dhcpd_output_unicast && !memcmp(dhcpd_output_mac, mac, 6)
+	      && !memcmp(dhcpd_output_ip, offered, 4),
+	      "OFFER requests L2 and IPv4 unicast to the offered client");
 	CHECK(p->op == 2 && p->yiaddr[0] == 192 && p->yiaddr[3] == 100,
 	      "the first free address is offered");
 	CHECK(dhcpd_lease_count() == 1 && dhcpd_state.leases[0].state == DHCPD_LEASE_OFFERED,
@@ -181,8 +202,17 @@ int main(void)
 
 	CHECK(request(3, mac, wrong) > sizeof(*p) && o[0] == 53 && o[2] == 6,
 	      "a wrong requested address receives DHCPNAK");
+	CHECK(!dhcpd_output_unicast, "DHCPNAK is not sent as an IP unicast");
 	CHECK(request(3, mac, 0) > sizeof(*p) && o[0] == 53 && o[2] == 5,
 	      "a renewal without Option 50 uses ciaddr and receives DHCPACK");
+	release_server_id_valid = 0;
+	request(7, mac, 0);
+	CHECK(dhcpd_lease_count() == 1, "RELEASE with the wrong server identifier is ignored");
+	release_server_id_valid = 1;
+	release_ciaddr_valid = 0;
+	request(7, mac, 0);
+	CHECK(dhcpd_lease_count() == 1, "RELEASE with the wrong client address is ignored");
+	release_ciaddr_valid = 1;
 	request(7, mac, 0);
 	CHECK(dhcpd_lease_count() == 0, "RELEASE removes the lease");
 
@@ -193,7 +223,8 @@ int main(void)
 	CHECK(dhcpd_state.leases[0].state == DHCPD_LEASE_OFFERED,
 	      "an unrelated client cannot decline another client's OFFER");
 	request(4, mac, offered);
-	CHECK(dhcpd_lease_count() == 0, "DECLINE removes the active lease");
+	CHECK(dhcpd_lease_count() == 1 && dhcpd_state.leases[0].state == DHCPD_LEASE_DECLINED,
+	      "DECLINE keeps the rejected address occupied as quarantined");
 	CHECK(request(1, mac2, 0) > sizeof(*p) && p->yiaddr[3] == 101,
 	      "DECLINE quarantines the rejected address");
 	dhcpd_stop();

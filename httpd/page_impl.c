@@ -756,7 +756,7 @@ void send_dhcpd(void)
 	str_code_to_html("," JSONQUOTE("leases") ":[");
 	for (uint8_t i = 0, emitted = 0; i < DHCPD_MAX_LEASES; i++) {
 		__xdata struct dhcpd_lease *lease = &dhcpd_state.leases[i];
-		if (lease->state != DHCPD_LEASE_OFFERED && lease->state != DHCPD_LEASE_BOUND)
+		if (lease->state == DHCPD_LEASE_FREE)
 			continue;
 		if (emitted++)
 			char_to_html(',');
@@ -769,7 +769,8 @@ void send_dhcpd(void)
 		str_code_to_html("\"," JSONQUOTE("ip") ":\"");
 		dhcpd_json_ip(lease->ip);
 		str_code_to_html("\"," JSONQUOTE("state") ":\"");
-		str_code_to_html(lease->state == DHCPD_LEASE_BOUND ? "bound" : "offered");
+		str_code_to_html(lease->state == DHCPD_LEASE_BOUND ? "bound"
+				 : lease->state == DHCPD_LEASE_DECLINED ? "declined" : "offered");
 		str_code_to_html("\"," JSONQUOTE("remaining") ":");
 		itoa16_html(lease->remaining);
 		char_to_html('}');
