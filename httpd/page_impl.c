@@ -731,6 +731,7 @@ static void dhcpd_json_ip(__xdata uint8_t *ip)
 void send_dhcpd(void)
 {
 	dbg_string("send_dhcpd called\n");
+	dhcpd_sync_defaults();
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
 	str_code_to_html("{" JSONQUOTE("on") ":");
 	bool_to_json(dhcpd_state.enabled);

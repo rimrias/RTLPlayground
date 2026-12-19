@@ -31,6 +31,7 @@ struct dhcpd_lease {
 
 struct dhcpd_state_t {
 	uint8_t enabled;
+	uint8_t configured;
 	uint8_t pool_start[4];
 	uint8_t pool_end[4];
 	uint8_t netmask[4];
@@ -45,6 +46,7 @@ struct dhcpd_state_t {
 extern __xdata struct dhcpd_state_t dhcpd_state;
 
 void dhcpd_init(void) __banked __reentrant;
+void dhcpd_sync_defaults(void) __banked __reentrant;
 bool dhcpd_start(void) __banked __reentrant;
 void dhcpd_stop(void) __banked __reentrant;
 void dhcpd_tick(void) __banked __reentrant;
