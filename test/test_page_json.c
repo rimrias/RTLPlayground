@@ -301,6 +301,7 @@ static void t_dhcpd(void)
 	send_dhcpd();
 	CHECK(has("\"on\":true") && has("\"poolStart\":\"192.168.2.100\""),
 	      "DHCPD settings are emitted");
+	CHECK(has("\"maximum\":32"), "DHCPD reports the 32-lease capacity");
 	CHECK(has("\"mac\":\"02:aa:bb:cc:dd:ee\"") && has("\"ip\":\"192.168.2.100\""),
 	      "active lease identity is emitted");
 	CHECK(has("\"state\":\"bound\"") && has("\"remaining\":600"),

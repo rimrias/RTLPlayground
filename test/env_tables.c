@@ -87,6 +87,7 @@ struct flash_region_t flash_region;
 struct syslog_state syslog_state;
 struct dhcp_state dhcp_state;
 struct dhcpd_state_t dhcpd_state;
+void dhcpd_sync_defaults(void) {}
 void dhcpd_stop(void) {}
 uint8_t dhcpd_lease_count(void)
 {

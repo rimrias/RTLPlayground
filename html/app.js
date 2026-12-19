@@ -16,6 +16,7 @@ var LANG = {
         nav_fw: "Firmware",
         nav_lldp: "LLDP",
         nav_loop: "Loop detection",
+        nav_dhcpd: "DHCP server",
         hdr_dirty: "unsaved changes",
         hdr_dirty_t: "Running config differs from startup config",
         hdr_save: "Save to flash",
@@ -427,6 +428,7 @@ var LANG = {
         nav_fw: "ファームウェア",
         nav_lldp: "LLDP",
         nav_loop: "ループ検出",
+        nav_dhcpd: "DHCP サーバー",
         hdr_dirty: "未保存の変更",
         hdr_dirty_t: "実行中の設定が起動設定と異なります",
         hdr_save: "フラッシュに保存",
@@ -762,6 +764,7 @@ var LANG = {
         nav_fw: "固件",
         nav_lldp: "LLDP",
         nav_loop: "环路检测",
+        nav_dhcpd: "DHCP 服务器",
         hdr_dirty: "未保存的更改",
         hdr_dirty_t: "运行配置与启动配置不同",
         hdr_save: "保存到 Flash",
@@ -1453,6 +1456,7 @@ var LANG = {
         nav_isolate: "Aislamiento",
         nav_lldp: "LLDP",
         nav_loop: "Detección de bucles",
+        nav_dhcpd: "Servidor DHCP",
         i_temp: "Temperatura",
         lldp_enabled: "LLDP activado",
         lldp_title: "Estado del servicio",
@@ -1562,6 +1566,7 @@ var LANG = {
         nav_fw: "Micro logiciel",
         nav_lldp: "Couche de Liaison",
         nav_loop: "Détection de boucle",
+        nav_dhcpd: "Serveur DHCP",
         hdr_dirty: "Changements non sauvegardés",
         hdr_dirty_t: "La configuration utilisée diffère de celle au démarrage",
         hdr_save: "Sauvegarder en flash",
@@ -2092,6 +2097,7 @@ var LANG = {
         stp_cost_err: "Pfadkosten müssen zwischen 0 und 200000000 liegen",
         nav_lldp: "LLDP",
         nav_loop: "Schleifenerkennung",
+        nav_dhcpd: "DHCP-Server",
         lldp_enabled: "LLDP aktiv",
         lldp_title: "Dienststatus",
         lldp_portname: "Name",
@@ -2720,6 +2726,10 @@ var TABS = [{
     {
         id: "loop",
         icon: "M20 7v5h-5M4 17v-5h5M18 7a7 7 0 00-12-1L4 8M6 17a7 7 0 0012 1l2-2"
+    },
+    {
+        id: "dhcpd",
+        icon: "M4 5h16v14H4zM8 9h8M8 13h5M8 17h3"
     },
     {
         id: "eee",
@@ -5391,14 +5401,20 @@ tabHooks.system = {
     enter: function() {
         sysLoad();
         ntpLoad();
-        dhcpdPoller.start();
         clearInterval(ntpTimer);
         ntpTimer = setInterval(ntpTick, 1000)
     },
     leave: function() {
         clearInterval(ntpTimer)
-        dhcpdPoller.stop()
     },
+};
+tabHooks.dhcpd = {
+    enter: function() {
+        dhcpdPoller.start()
+    },
+    leave: function() {
+        dhcpdPoller.stop()
+    }
 };
 
 var CONF_OVERWRITE = [

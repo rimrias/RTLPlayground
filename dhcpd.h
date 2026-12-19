@@ -6,7 +6,7 @@
 
 struct uip_udp_conn;
 
-#define DHCPD_MAX_LEASES	16
+#define DHCPD_MAX_LEASES	32
 #define DHCPD_DEFAULT_LEASE	3600UL
 #define DHCPD_SERVER_PORT	67
 #define DHCPD_CLIENT_PORT	68
