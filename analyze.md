@@ -955,6 +955,32 @@ C:\Tools\ghidra-work\bank13-regio.txt
 17. ポート3と4のどちらが遮断対象となるか
 18. ループ検出時に送信周期が一時的に変化するか
 19. Recover Time経過後、Loop状態を解除する正確なASIC/ソフトウェア順序
+
+## 5. RTLPlayground実測キャプチャ（`LoopDetect_2.pcapng`）
+
+121パケット中、loop probe候補は4フレームで、すべて次の形式だった。
+
+```text
+length:       60 bytes
+destination:  01:80:C2:00:00:0F
+source:       1C:2A:A3:1A:78:E2
+EtherType:    0x9000
+tx port:      logical port 4
+switch ID:    1C:2A:A3:1A:78:E2
+interval:     1.999999 / 2.000151 / 1.999854 sec
+```
+
+末尾の4-byte tokenは4フレームすべて異なり、`RTLP`、version 2、tx port、
+switch IDの構造も現行Software backendと一致する。したがって、このキャプチャ
+はASIC RLDP/RLPP (`0x8899`) ではなくSoftware backendのプローブである。
+
+画面の「最後の検出 4→3 (6)」は、payloadのtx port 4と受信側logical port 3の
+記録に対応する。状態欄がすべて通常でもlast detectionは履歴として残るため、
+未blocked時の画面と矛盾しない。
+
+対象機HORACO HC-SWTG124ASはRTL8372Nであり、初回実装の`isRTL8373`限定が
+Software backend選択の原因だった。ASIC対応判定は`SOC_FAMILY == RTL837X`へ
+変更し、RTL8372でもASIC RLDP/RLPPを既定backendとした。
 20. 回復タイマーが全体共通か、検出ポートごとに独立しているか
 21. Recovery解除からストーム開始までの正確なイベント順序
 22. ストーム終了から再遮断までの状態遷移

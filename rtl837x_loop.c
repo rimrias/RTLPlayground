@@ -179,7 +179,7 @@ void loop_init(void) __banked
 	loop_detect_count = 0;
 	loop_last_tx_port = 0xff;
 	loop_last_rx_port = 0xff;
-	loop_backend = machine_detected.isRTL8373
+	loop_backend = loop_asic_available()
 	    ? LOOP_BACKEND_ASIC_RLDP : LOOP_BACKEND_SOFTWARE;
 	loop_asic_status = 0;
 	loop_enabled = loop_backend == LOOP_BACKEND_ASIC_RLDP
@@ -196,7 +196,7 @@ void loop_init(void) __banked
 
 bool loop_asic_available(void) __banked
 {
-	return machine_detected.isRTL8373;
+	return SOC_FAMILY == RTL837X;
 }
 
 bool loop_set_backend(enum loop_backend backend) __banked

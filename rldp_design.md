@@ -13,7 +13,7 @@
 - ASICのper-port selectorレジスタ
 - `0x1084/0x1088`の実機値
 
-フェーズ1では、RTL8373ではASIC backendを既定とし、Software backendは
+フェーズ1では、RTL837xではASIC backendを既定とし、Software backendは
 `loopdetect backend software`による互換経路として残す。
 
 ```text
@@ -226,7 +226,7 @@ enum loop_backend {
 };
 ```
 
-RTL8373での初期値は`LOOP_BACKEND_ASIC_RLDP`とする。非対応machineでは
+RTL837xでの初期値は`LOOP_BACKEND_ASIC_RLDP`とする。非対応machineでは
 `LOOP_BACKEND_SOFTWARE`を使う。保存設定`loopdetect backend software|asic`
 で、inactiveかつblockedでない状態に限り切り替える。
 
@@ -734,7 +734,7 @@ doc/loop-detection.md
 | Phase | 内容 | clear | 既定backend |
 |---|---|---|---|
 | A | Read-only status、global control、reg diagnostic | 既存Software | Software |
-| B | ASIC RLDP/RLPP backend、Recovery 0、100ms polling | unsupported | ASIC |
+| B | RTL8372/RTL8373 ASIC RLDP/RLPP、Recovery 0、100ms polling | unsupported | ASIC |
 | C | link-down/Admin DisableとWeb/APIの実機受入 | unsupported | ASIC |
 | D | 任意clearとper-port selectorの実機手段確定 | 対応 | ASIC |
 | E | clear開放後の回帰・実機受入 | 対応 | ASIC |

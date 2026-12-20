@@ -310,6 +310,12 @@ int main(void)
 	CHECK(loop_set_backend(LOOP_BACKEND_SOFTWARE),
 	      "backend fallback succeeds after the ASIC state is inactive and clear");
 
+	machine_detected.isRTL8373 = 0;
+	hw_reset();
+	loop_init();
+	CHECK(loop_backend == LOOP_BACKEND_ASIC_RLDP && loop_probe_ports == PMASK_6,
+	      "RTL8372 also selects ASIC RLDP with its six-port mask");
+
 	printf("loop tests passed\n");
 	return 0;
 }
