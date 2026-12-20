@@ -41,10 +41,12 @@ is used.
 ## Clearing a block
 
 Loop-detected blocking is intentionally manual. Disabling detection does not
-restore ports already blocked by RLPP. The ASIC clear command currently tests
-`0x1090` as Write-1-to-Clear: it writes only the selected port bit and succeeds
-only if that bit reads back as zero. Natural physical link-down or Admin Disable
-also clears the ASIC loop state.
+restore ports already blocked by RLPP. `0x1090` is read-only and is never written
+by the clear command. For a copper port, clear temporarily sets the PHY Admin
+Disable bit, causes the ASIC to re-evaluate the loop condition after link-down,
+then restores Admin Enable. The command succeeds only if `0x1090` no longer
+contains the target port bit. This is a loop-group clear: other ports belonging
+to the same physical loop may clear at the same time.
 
 ASIC RLDP/RLPP and STP cannot be enabled at the same time. If either is active,
 the other command fails explicitly instead of making the two blocking engines
@@ -95,8 +97,10 @@ loopdetect <port> enable
 loopdetect <port> disable
 ```
 
-The clear commands are runtime-only. Under ASIC they use the target-bit
-`0x1090` write and return an error if the bit did not clear:
+The clear commands are runtime-only. Under ASIC they use PHY Admin
+Disable/re-enable followed by read-only `0x1090` readback. They return an error
+if the target bit did not clear or the port cannot be controlled through the
+PHY:
 
 ```text
 loopdetect clear

@@ -3,6 +3,7 @@
 
 #include "rtl837x_common.h"
 #include "rtl837x_loop.h"
+#include "rtl837x_phy.h"
 #include "rtl837x_port.h"
 #include "rtl837x_phy.h"
 #include "rtl837x_regs.h"
@@ -432,14 +433,24 @@ bool loop_clear_port(uint8_t port) __banked
 		bit = PORT_BIT(port);
 		if (!(loop_blocked_ports & bit))
 			return true;
+		if (port_to_sds_usage(port) == SDS_SFP)
+			return false;
 		loop_clear_before = loop_blocked_ports;
-		REG_SET(RTL837X_RLDP_STATUS, bit);
+		if (!phy_admin_set(port, false)) {
+			phy_admin_set(port, true);
+			return false;
+		}
+		delay(100);
 		loop_asic_poll();
-		if (loop_blocked_ports & bit)
+		if (loop_blocked_ports & bit) {
+			phy_admin_set(port, true);
 			return false;
-		if (loop_blocked_ports & ~loop_clear_before)
+		}
+		if (loop_blocked_ports & ~loop_clear_before) {
+			phy_admin_set(port, true);
 			return false;
-		return true;
+		}
+		return phy_admin_set(port, true);
 	}
 	bit = PORT_BIT(port);
 	if (!(loop_blocked_ports & bit))

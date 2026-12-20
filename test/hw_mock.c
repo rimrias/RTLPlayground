@@ -35,7 +35,6 @@
 
 uint8_t sfr_data[4];
 unsigned long hw_reads, hw_writes;
-bool hw_rldp_w1c = true;
 
 static uint32_t      regfile[0x10000];
 static uint32_t      vlan_tbl[4096];
@@ -49,7 +48,6 @@ void hw_reset(void)
 	memset(l2, 0, sizeof(l2));
 	memset(counters, 0, sizeof(counters));
 	memset(sfr_data, 0, sizeof(sfr_data));
-	hw_rldp_w1c = true;
 	hw_reads = hw_writes = 0;
 }
 
@@ -262,11 +260,6 @@ static void stat_exec(uint32_t v)
 static void reg_store(uint16_t addr, uint32_t v)
 {
 	hw_writes++;
-	if (addr == RTL837X_RLDP_STATUS) {
-		if (hw_rldp_w1c)
-			regfile[addr] &= ~v;
-		return;
-	}
 	regfile[addr] = v;
 	switch (addr) {
 	case RTL837X_TBL_CTRL:

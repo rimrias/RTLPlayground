@@ -329,9 +329,8 @@ int main(void)
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
 	CHECK(loop_detect_count == 2, "a stable ASIC bitmap is not counted again");
-	CHECK(loop_clear_port(4) && loop_blocked_ports == PORT_BIT(3)
-	      && hw_reg_get(RTL837X_RLDP_STATUS) == PORT_BIT(3),
-	      "ASIC clear writes only the requested W1C status bit");
+	CHECK(loop_clear_port(4) && !loop_blocked_ports && phy_admin_calls == 2,
+	      "ASIC clear uses a link bounce and read-only 0x1090 readback");
 	hw_reg_set(RTL837X_RLDP_STATUS, 0);
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
