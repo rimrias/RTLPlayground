@@ -1,4 +1,4 @@
-VERSION=0.1.0
+VERSION=0.1.0_rimrias
 IMAGESIZE = 524288
 DEFAULT_CONFIG_LOCATION = 454656
 CONFIG_LOCATION = 458752
@@ -212,6 +212,7 @@ SRCS = \
 	cmd_editor.c \
 	cmd_parser.c \
 	dhcp.c \
+	dhcpd.c \
 	html_data.c \
 	rtlplayground.c \
 	boot.c \

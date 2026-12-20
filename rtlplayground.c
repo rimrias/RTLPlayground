@@ -23,6 +23,7 @@
 #include "rtl837x_cabletest.h"
 #include "rtl837x_serdes.h"
 #include "dhcp.h"
+#include "dhcpd.h"
 #include "cmd_parser.h"
 #include "cmd_editor.h"
 #include "uip/uipopt.h"
@@ -92,6 +93,8 @@ __code const uint8_t gatewayIP[] = { 192, 168, 2, 22};
 __code const uint8_t netmask[] = { 255, 255, 255, 0};
 
 __xdata struct uip_eth_addr uip_ethaddr;
+
+__xdata uint32_t second_counter;
 
 volatile __xdata uint32_t ticks;
 __xdata uint8_t arp_age_secs;
@@ -199,6 +202,7 @@ struct nonq_frame {
 
 // The output frame structure with 802.1Q field and the padding moved before the buffer-start
 #define FRAME_Q ((__xdata struct q_frame *)&uip_buf[0])
+#define IP_OUT ((__xdata struct uip_udpip_hdr *)&uip_buf[UIP_LLH_LEN])
 
 // Ether-type of the output frame, which is the RTL tag on a CPU-tagged frame
 #define FRAME_ETHERTYPE (*(__xdata uint16_t *)&uip_buf[RTL_FRAME_DESC_SIZE + 2 * sizeof(struct uip_eth_addr)])
@@ -881,21 +885,6 @@ void cpy_4(__xdata uint8_t dest[], __xdata uint8_t source[])
 		dest[i] = source[i];
 }
 
-
-void read_reg_timer(__xdata uint32_t * tmr)
-{
-	uint8_t * val = (uint8_t *)tmr;
-	SFR_REG_ADDR_U16 = RTL837X_REG_SEC_COUNTER;
-	SFR_EXEC_GO = SFR_EXEC_READ_REG;
-	do {
-	} while (SFR_EXEC_STATUS != 0);
-	*val++ = SFR_DATA_0;
-	*val++ = SFR_DATA_8;
-	*val++ = SFR_DATA_16;
-	*val = SFR_DATA_24;
-}
-
-
 // Delay for given number of ticks without doing housekeeping
 void delay(uint16_t t)
 {
@@ -912,6 +901,12 @@ void delay(uint16_t t)
  */
 void tcpip_output(void)
 {
+	if (dhcpd_output_unicast) {
+		memcpy(FRAME->dst.addr, dhcpd_output_mac, MAC_ADDR_LEN);
+		memcpy(IP_OUT->destipaddr, dhcpd_output_ip, 4);
+		IP_OUT->ipchksum = 0;
+		dhcpd_output_unicast = false;
+	}
 	// Add TX-TAG
 	FRAME->tx_seq = tx_seq++;
 	FRAME->chksum_flags = 0x07;    // Enable all checksums
@@ -1107,10 +1102,10 @@ void handle_button(void)
 	if (button_last != button_pressed)
 	{
 		print_string(button_pressed ? "Button pressed\n" : "Button released\n");
-		reg_read_m(RTL837X_REG_SEC_COUNTER);
-		uint8_t diff_sec_counter = sfr_data[3] - button_sec_counter_last;
+		uint8_t curr_sec_counter = second_counter & 0xff;
+		uint8_t diff_sec_counter = curr_sec_counter - button_sec_counter_last;
 		button_last = button_pressed;
-		button_sec_counter_last = sfr_data[3];
+		button_sec_counter_last = curr_sec_counter;
 
 		if (!button_pressed)
 		{
@@ -1221,30 +1216,7 @@ static void handle_tick(void)
 {
 	if (timer_expired(&second)) {
 		timer_reset(&second);
-		reg_read_m(RTL837X_REG_SEC_COUNTER);
-		uint8_t v = sfr_data[3];
-#ifdef DEBUG
-		print_string("  Tick counter: "); print_long(ticks); write_char('\n');
-#endif
-		v++;
-		sfr_data[3] = v;
-		if (!v) {
-			v = sfr_data[2];
-			v++;
-			sfr_data[2] = v;
-			if (!v) {
-				v = sfr_data[1];
-				v++;
-				sfr_data[1] = v;
-				if (!v) {
-					v = sfr_data[0];
-					v++;
-					sfr_data[0] = v;
-				}
-			}
-		}
-		reg_write_m(RTL837X_REG_SEC_COUNTER);
-		reg_read_m(RTL837X_REG_SEC_COUNTER);
+		second_counter++;
 
 		// Check for button presses once a second
 		handle_button();
@@ -1256,8 +1228,7 @@ static void handle_tick(void)
 		}
 
 #ifdef DEBUG
-		print_sfr_data();
-		write_char('\n');
+		print_long(second_counter);
 #endif
 	}
 
@@ -1282,6 +1253,7 @@ static void handle_tick(void)
 	lldp_tick();
 	health_phase(HEALTH_PH_LLDP);
 	loop_tick();
+	dhcpd_tick();
 	cabletest_tick();
 }
 
@@ -1757,23 +1729,6 @@ void main(void)
 	dns_init();
 	ntp_init();
 
-#ifdef DEBUG
-	// This register seems to work on the RTL8373 only if also the SDS
-	// Is correctly configured. Therefore, we can test it, here...
-	// Reset seconds counter
-	print_string("\nTIMER-TEST: \n");
-	REG_SET(RTL837X_REG_SEC_COUNTER, 0x0);
-	delay(100);
-	print_reg(RTL837X_REG_SEC_COUNTER); write_char(' ');
-	REG_SET(RTL837X_REG_SEC_COUNTER, 0x1);
-	delay(100);
-	print_reg(RTL837X_REG_SEC_COUNTER);
-	REG_SET(RTL837X_REG_SEC_COUNTER, 0x2); write_char(' ');
-	delay(100);
-	print_reg(RTL837X_REG_SEC_COUNTER);
-	REG_SET(RTL837X_REG_SEC_COUNTER, 0x3); write_char(' ');
-	print_reg(RTL837X_REG_SEC_COUNTER);
-#endif
 	stp_enabled = 0;
 	stp_defaults();		/* 802.1D/w default config before any "stp ..." replay */
 	lacpEnabled = 0;
@@ -1785,6 +1740,7 @@ void main(void)
 	igmp_setup();
 	bandwidth_setup();
 	uip_init();
+	dhcpd_init();
 	uip_arp_init();
 	httpd_init();
 	lldp_init();

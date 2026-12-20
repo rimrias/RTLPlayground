@@ -408,6 +408,27 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
       </div>
     </section>
 
+    <section class="tab" id="tab-dhcpd">
+      <div class="card" id="dhcpd-card"><h2 data-i18n="dhcpd_title">DHCP server</h2>
+        <label class="row" style="justify-content:space-between"><span data-i18n="dhcpd_enabled">Enabled</span>
+          <span class="switch"><input type="checkbox" id="dhcpd-en"><i></i></span></label>
+        <label class="row"><span class="lb" data-i18n="dhcpd_start">Pool start</span><input class="in" id="dhcpd-start" size="15"></label>
+        <label class="row"><span class="lb" data-i18n="dhcpd_end">Pool end</span><input class="in" id="dhcpd-end" size="15"></label>
+        <label class="row"><span class="lb" data-i18n="i_mask">Netmask</span><input class="in" id="dhcpd-mask" size="15"></label>
+        <label class="row"><span class="lb" data-i18n="i_gw">Gateway</span><input class="in" id="dhcpd-gw" size="15"></label>
+        <label class="row"><span class="lb" data-i18n="sy_dns1">DNS server</span><input class="in" id="dhcpd-dns1" size="15"></label>
+        <label class="row"><span class="lb" data-i18n="sy_dns2">Second DNS</span><input class="in" id="dhcpd-dns2" size="15"></label>
+        <label class="row"><span class="lb" data-i18n="dhcpd_lease">Lease [s]</span><input class="in" id="dhcpd-lease" type="number" min="60" max="65535"></label>
+        <div style="display:flex;gap:10px;margin-top:10px">
+          <button class="ctl pri" id="dhcpd-apply" data-i18n="c_apply">Apply</button>
+          <button class="ctl" id="dhcpd-clearall" data-i18n="dhcpd_clear">Clear leases</button>
+        </div>
+        <div class="scrollx" style="margin-top:12px"><table class="t" id="dhcpd-table">
+          <thead><tr><th data-i18n="dhcpd_mac">MAC</th><th>IP</th><th data-i18n="c_state">State</th><th data-i18n="dhcpd_remaining">Remaining</th><th></th></tr></thead>
+          <tbody></tbody></table></div>
+      </div>
+    </section>
+
     <section class="tab" id="tab-isolate">
       <div class="card"><h2 data-i18n="iso_title">Port isolation</h2>
         <p class="small mut" style="margin-bottom:10px" data-i18n="iso_intro">A frame entering a port may only leave through the ports ticked in its row.</p>

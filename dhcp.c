@@ -9,6 +9,7 @@
 #include "rtl837x_sfr.h"
 #include "rtl837x_common.h"
 #include "dhcp.h"
+#include "dhcpd.h"
 #include "uip.h"
 #include "uip/uip.h"
 #include "timer.h"
@@ -361,6 +362,8 @@ void dhcp_start(void) __banked
 	 * runs the state machine too and the timers count down once per socket. */
 	if (dhcp_state.state != DHCP_OFF)
 		dhcp_stop();
+	if (dhcpd_state.enabled)
+		dhcpd_stop();
 	uip_ipaddr(server, 255,255,255,255);
 	dhcp_state.conn = uip_udp_new(&server, HTONS(DHCPC_SERVER_PORT));
 	dhcp_state.current_ip[0] = dhcp_state.current_ip[1] = dhcp_state.current_ip[2] = dhcp_state.current_ip[3] = 0;

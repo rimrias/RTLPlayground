@@ -24,6 +24,7 @@
 #include "rtl837x_cabletest.h"
 #include "sfp.h"
 #include "dhcp.h"
+#include "dhcpd.h"
 #include "syslog.h"
 #include "httpd/sessions.h"
 #include "dns.h"
@@ -43,6 +44,7 @@ extern __xdata bool stp_enabled;
 extern __code const uint8_t log_to_phys_port[9];
 extern __xdata bool lldp_enabled;
 
+extern __xdata uint32_t second_counter;
 extern volatile __xdata uint32_t ticks;
 extern volatile __xdata uint8_t sfr_data[4];
 
@@ -1708,6 +1710,95 @@ err:
 	cmd_error("usage: storm [<port> bcast|mcast|ucast|umcast <rate> pps|kbps|off]\n");
 }
 
+static void parse_dhcpd(void)
+{
+	__xdata uint8_t first[4], second[4];
+	__xdata uint16_t seconds;
+
+	if (cmd_words_len == 2 && cmd_compare(1, "on")) {
+		if (!dhcpd_start()) {
+			cmd_error("DHCPD cannot start: invalid configuration or no UDP socket\n");
+			return;
+		}
+		print_string("DHCPD enabled\n");
+		return;
+	}
+	if (cmd_words_len == 2 && cmd_compare(1, "off")) {
+		dhcpd_stop();
+		print_string("DHCPD disabled\n");
+		return;
+	}
+	if (cmd_words_len == 2 && cmd_compare(1, "status")) {
+		dhcpd_status();
+		return;
+	}
+	if (cmd_words_len == 2 && cmd_compare(1, "leases")) {
+		dhcpd_leases_show();
+		return;
+	}
+	if (cmd_words_len == 2 && cmd_compare(1, "clear")) {
+		dhcpd_clear_all();
+		return;
+	}
+	if (cmd_words_len == 3 && cmd_compare(1, "clear")) {
+		if (!parse_mac(cmd_words_b[2]))
+			goto err;
+		if (!dhcpd_clear_mac(mac_parse_result))
+			print_string("Lease not found\n");
+		return;
+	}
+	if (cmd_words_len == 4 && cmd_compare(1, "pool")) {
+		if (!parse_ip(cmd_words_b[2]))
+			goto err;
+		memcpy(first, ip, 4);
+		if (!parse_ip(cmd_words_b[3]))
+			goto err;
+		if (!dhcpd_pool_set(first, ip))
+			cmd_error("Invalid DHCPD pool\n");
+		return;
+	}
+	if (cmd_words_len == 3 && cmd_compare(1, "netmask")) {
+		if (!parse_ip(cmd_words_b[2]) || !dhcpd_netmask_set(ip))
+			cmd_error("Invalid DHCPD netmask\n");
+		return;
+	}
+	if (cmd_words_len == 3 && cmd_compare(1, "gateway")) {
+		if (!parse_ip(cmd_words_b[2]) || !dhcpd_gateway_set(ip))
+			cmd_error("Invalid DHCPD gateway\n");
+		return;
+	}
+	if ((cmd_words_len == 3 || cmd_words_len == 4) && cmd_compare(1, "dns")) {
+		if (!parse_ip(cmd_words_b[2]))
+			goto err;
+		memcpy(first, ip, 4);
+		memset(second, 0, 4);
+		if (cmd_words_len == 4) {
+			if (!parse_ip(cmd_words_b[3]))
+				goto err;
+			memcpy(second, ip, 4);
+		}
+		dhcpd_dns_set(first, second);
+		return;
+	}
+	if (cmd_words_len == 3 && cmd_compare(1, "lease")) {
+		if (!atoi_short(cmd_words_b[2]))
+			goto err;
+		seconds = atoi_results_short;
+		if (!dhcpd_lease_set(seconds))
+			cmd_error("DHCPD lease must be at least 60 seconds\n");
+		return;
+	}
+
+err:
+	cmd_error("Usage:\n"
+		  "  dhcpd on|off|status|leases|clear [<mac>]\n"
+		  "  dhcpd pool <start-ip> <end-ip>\n"
+		  "  dhcpd netmask <ip>\n"
+		  "  dhcpd gateway <ip>\n"
+		  "  dhcpd dns <primary-ip> [<secondary-ip>]\n"
+		  "  dhcpd lease <seconds>\n");
+}
+
 static void parse_loop(void)
 {
 	uint8_t port;
@@ -2061,6 +2152,8 @@ void cmd_parser(void) __banked
 				if (parse_ip(cmd_words_b[1]) != 0) {
 					if (dhcp_state.state)
 						dhcp_stop();
+					if (memcmp((__xdata uint8_t *)uip_hostaddr, ip, 4))
+						dhcpd_stop();
 					uip_ipaddr(&uip_hostaddr, ip[0], ip[1], ip[2], ip[3]);
 					print_string("Setting ip: ");
 					print_ip(ip); write_char('\n');
@@ -2071,12 +2164,16 @@ void cmd_parser(void) __banked
 								 "  Calling with a valid IP address will stop any ongoing dhcp client and set the IP address\n");
 				}
 			}
+		} else if (cmd_compare(0, "dhcpd")) {
+			parse_dhcpd();
 		} else if (cmd_compare(0, "gw")) {
 			if (cmd_words_len == 1) {
 				print_string("Current gw: ");
 				print_ip(uip_draddr); write_char('\n');
 			} else {
 				if (parse_ip(cmd_words_b[1]) != 0) {
+					if (memcmp((__xdata uint8_t *)uip_draddr, ip, 4))
+						dhcpd_stop();
 					uip_ipaddr(&uip_draddr, ip[0], ip[1], ip[2], ip[3]);
 					print_string("Setting gw: ");
 					print_ip(ip); write_char('\n');
@@ -2091,6 +2188,8 @@ void cmd_parser(void) __banked
 				print_ip(uip_netmask); write_char('\n');
 			} else {
 				if (parse_ip(cmd_words_b[1]) != 0) {
+					if (memcmp((__xdata uint8_t *)uip_netmask, ip, 4))
+						dhcpd_stop();
 					uip_ipaddr(&uip_netmask, ip[0], ip[1], ip[2], ip[3]);
 					print_string("Setting netmask: ");
 					print_ip(ip); write_char('\n');
@@ -2240,7 +2339,9 @@ void cmd_parser(void) __banked
 
 
 		if (save_cmd && cmd_words_len && err_status == ERR_OK
-		    && !(cmd_compare(0, "loopdetect") && cmd_compare(1, "clear"))) {
+		    && !(cmd_compare(0, "loopdetect") && cmd_compare(1, "clear"))
+		    && !(cmd_compare(0, "dhcpd") && (cmd_compare(1, "clear")
+						|| cmd_compare(1, "status") || cmd_compare(1, "leases")))) {
 			// Find end of the cmd-buffer, looking for the NUL-byte.
 			uint8_t i = cmd_words_b[cmd_words_len - 1];
 			do {
@@ -2506,9 +2607,7 @@ void health_show(void) __banked
 	__xdata uint8_t i;
 
 	print_string("up ");
-	reg_read_m(RTL837X_REG_SEC_COUNTER);
-	print_byte(sfr_data[0]); print_byte(sfr_data[1]);
-	print_byte(sfr_data[2]); print_byte(sfr_data[3]);
+	print_long(second_counter);
 	print_string(" ticks ");
 	print_long(ticks);
 	print_string(" loops ");

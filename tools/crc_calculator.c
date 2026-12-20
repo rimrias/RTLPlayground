@@ -16,9 +16,9 @@
 #include <unistd.h>
 
 
-// Use a 4MB buffer, the same as the flash rom size
-#define BUFFER_SIZE 0x400000
-char buffer[BUFFER_SIZE];
+// The image buffer is allocated at runtime to fit the input image (plus room
+// for the CRC bytes), so images for larger flash chips (e.g. 16MB) work too
+char *buffer;
 
 struct arguments {
 	char *input_file;
@@ -93,8 +93,6 @@ int main(int argc, char **argv)
 	if (!arg_index)
 		argp_usage (0);
 
-	memset(buffer, 0, BUFFER_SIZE);
-
 	size_t filesize = 0;
 	if (argv[arg_index]) {
 		inptr = fopen(argv[arg_index], "rb");
@@ -107,11 +105,13 @@ int main(int argc, char **argv)
 		filesize = ftell(inptr);
 		rewind(inptr);
 		printf("Input file size: %ld\n", filesize);
-		if (filesize > BUFFER_SIZE) {
-			printf("File too large.\n");
+		// +2 so the CRC can be appended when writing to a separate output file
+		buffer = calloc(1, filesize + 2);
+		if (!buffer) {
+			perror("Cannot allocate image buffer");
 			return 5;
 		}
-		size_t bytes_read = fread(buffer, 1, sizeof(buffer), inptr);
+		size_t bytes_read = fread(buffer, 1, filesize, inptr);
 
 		printf("Bytes read: %ld\n", bytes_read);
 
@@ -159,7 +159,7 @@ int main(int argc, char **argv)
 		else
 			outptr = mkstemp(tmpfilename);
 
-		if (!outptr) {
+		if (outptr < 0) {
 			printf("Cannot open %s\n", arguments.output_file);
 			return 5;
 		}
