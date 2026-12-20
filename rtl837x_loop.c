@@ -53,6 +53,8 @@ __xdata uint8_t loop_last_rx_port;
 static __xdata uint8_t loop_token[LOOP_TOKEN_LENGTH];
 static __xdata uint16_t loop_asic_status;
 static __xdata uint32_t loop_software_started;
+static __xdata uint32_t loop_software_duration;
+static __xdata uint32_t loop_recovery_duration;
 static __xdata uint32_t loop_blocked_at[CPU_LOGICAL_PORT];
 __xdata uint16_t loop_interval_s;
 __xdata uint8_t loop_recovery_s;
@@ -195,6 +197,8 @@ void loop_init(void) __banked
 	loop_interval_s = LOOP_DEFAULT_INTERVAL_S;
 	loop_recovery_s = 0;
 	loop_software_started = ticks;
+	loop_software_duration = (uint32_t)LOOP_DEFAULT_INTERVAL_S * SYS_TICK_HZ;
+	loop_recovery_duration = 0;
 	loop_enabled = loop_backend == LOOP_BACKEND_ASIC_RLDP
 	    && !!(loop_reg_get(RTL837X_RLDP_CTRL) & BITU16(RLDP_ENABLE_BIT));
 	if (loop_backend == LOOP_BACKEND_ASIC_RLDP) {
@@ -327,7 +331,7 @@ bool loop_set_enabled(bool enabled) __banked
 
 bool loop_set_interval(uint16_t seconds) __banked
 {
-	uint32_t value;
+	__xdata uint32_t value;
 
 	if (seconds < LOOP_MIN_INTERVAL_S || seconds > LOOP_MAX_INTERVAL_S)
 		return false;
@@ -343,6 +347,7 @@ bool loop_set_interval(uint16_t seconds) __banked
 	}
 	loop_interval_s = seconds;
 	loop_software_started = ticks;
+	loop_software_duration = (uint32_t)seconds * SYS_TICK_HZ;
 	return true;
 }
 
@@ -353,19 +358,17 @@ bool loop_set_recovery(uint8_t seconds) __banked
 	if (loop_backend == LOOP_BACKEND_ASIC_RLDP && seconds != 0)
 		return false;
 	loop_recovery_s = seconds;
+	loop_recovery_duration = (uint32_t)seconds * SYS_TICK_HZ;
 	return true;
 }
 
 static void loop_recovery_tick(void) __reentrant
 {
-	uint32_t duration;
-
 	if (!loop_recovery_s || loop_backend != LOOP_BACKEND_SOFTWARE)
 		return;
-	duration = (uint32_t)loop_recovery_s * SYS_TICK_HZ;
 	for (uint8_t port = MACHINE_MIN_PORT; port <= MACHINE_MAX_PORT; port++) {
 		if ((loop_blocked_ports & PORT_BIT(port))
-		    && (uint32_t)ticks - loop_blocked_at[port] >= duration)
+		    && (uint32_t)ticks - loop_blocked_at[port] >= loop_recovery_duration)
 			loop_clear_port(port);
 	}
 }
@@ -398,7 +401,6 @@ void loop_tick(void) __banked
 {
 	uint16_t links;
 	uint16_t eligible;
-	uint32_t interval_ticks = (uint32_t)loop_interval_s * SYS_TICK_HZ;
 
 	if (loop_backend == LOOP_BACKEND_ASIC_RLDP) {
 		if (timer_expired(&loop_timer)) {
@@ -408,9 +410,10 @@ void loop_tick(void) __banked
 		return;
 	}
 	loop_recovery_tick();
-	if (!loop_enabled || (uint32_t)ticks - loop_software_started < interval_ticks)
+	if (!loop_enabled
+	    || (uint32_t)ticks - loop_software_started < loop_software_duration)
 		return;
-	loop_software_started += interval_ticks;
+	loop_software_started += loop_software_duration;
 	loop_new_token();
 
 	links = port_link_mask();
