@@ -4,6 +4,7 @@
 #include "rtl837x_common.h"
 #include "rtl837x_loop.h"
 #include "rtl837x_port.h"
+#include "rtl837x_phy.h"
 #include "rtl837x_regs.h"
 #include "rtl837x_sfr.h"
 #include "rtl837x_stp.h"
@@ -57,6 +58,7 @@ static __xdata uint16_t loop_software_remaining_s;
 static __xdata uint32_t loop_recovery_duration;
 static __xdata uint32_t loop_blocked_at[CPU_LOGICAL_PORT];
 static __xdata uint32_t loop_port_mask_work;
+static __xdata uint16_t loop_clear_before;
 __xdata uint16_t loop_interval_s;
 __xdata uint8_t loop_recovery_s;
 
@@ -441,8 +443,30 @@ bool loop_clear_port(uint8_t port) __banked
 
 	if (!loop_port_valid(port))
 		return false;
-	if (loop_backend == LOOP_BACKEND_ASIC_RLDP)
-		return false;
+	if (loop_backend == LOOP_BACKEND_ASIC_RLDP) {
+		loop_asic_poll();
+		bit = PORT_BIT(port);
+		if (!(loop_blocked_ports & bit))
+			return true;
+		if (port_to_sds_usage(port) == SDS_SFP)
+			return false;
+		loop_clear_before = loop_blocked_ports;
+		if (!phy_admin_set(port, false)) {
+			phy_admin_set(port, true);
+			return false;
+		}
+		delay(100);
+		loop_asic_poll();
+		if (loop_blocked_ports & bit) {
+			phy_admin_set(port, true);
+			return false;
+		}
+		if (loop_blocked_ports & ~loop_clear_before) {
+			phy_admin_set(port, true);
+			return false;
+		}
+		return phy_admin_set(port, true);
+	}
 	bit = PORT_BIT(port);
 	if (!(loop_blocked_ports & bit))
 		return true;
@@ -456,11 +480,10 @@ bool loop_clear_all(void) __banked
 {
 	uint16_t blocked = loop_blocked_ports;
 
-	if (loop_backend == LOOP_BACKEND_ASIC_RLDP)
-		return false;
 	for (uint8_t port = MACHINE_MIN_PORT; port <= MACHINE_MAX_PORT; port++) {
-		if (blocked & PORT_BIT(port))
-			(void)loop_clear_port(port);
+		if (blocked & PORT_BIT(port)
+		    && !loop_clear_port(port))
+			return false;
 	}
 	return true;
 }

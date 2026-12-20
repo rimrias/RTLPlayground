@@ -35,8 +35,19 @@ static uint16_t fdb_updates;
 static uint16_t last_fdb_pmask;
 static uint32_t random_serial;
 static uint8_t random_token[LOOP_TOKEN_LENGTH];
+static uint16_t phy_admin_calls;
 
 uint16_t port_link_mask(void) { return links; }
+enum sds_type port_to_sds_usage(uint8_t port) { (void)port; return SDS_EPHY; }
+bool phy_admin_set(uint8_t port, bool enabled)
+{
+	(void)port;
+	phy_admin_calls++;
+	if (!enabled)
+		hw_reg_set(RTL837X_RLDP_STATUS, 0);
+	return true;
+}
+void delay(uint16_t ms) { (void)ms; }
 void port_l2_forget_port(uint8_t port) { flush_calls++; (void)port; }
 void print_phys_port(uint8_t port) { (void)port; }
 void print_string(const char *s) { (void)s; }
@@ -108,6 +119,7 @@ static void reset(void)
 	fdb_updates = 0;
 	last_fdb_pmask = 0;
 	random_serial = 0;
+	phy_admin_calls = 0;
 	stp_enabled = false;
 	loop_init();
 	loop_set_backend(LOOP_BACKEND_SOFTWARE);
@@ -326,12 +338,15 @@ int main(void)
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
 	CHECK(loop_detect_count == 2, "a stable ASIC bitmap is not counted again");
+	CHECK(loop_clear_port(4) && !loop_blocked_ports && phy_admin_calls == 2,
+	      "ASIC clear uses a link-down and restores admin state after readback");
+	hw_reg_set(RTL837X_RLDP_STATUS, PORT_BIT(3));
+	ticks += SYS_TICK_HZ / 10;
+	loop_tick();
 	hw_reg_set(RTL837X_RLDP_STATUS, 0);
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
 	CHECK(!loop_blocked_ports, "link-driven ASIC status clearing is observed by polling");
-	CHECK(!loop_clear_port(4) && !loop_clear_all(),
-	      "phase-one ASIC clear commands fail explicitly");
 	CHECK(loop_set_enabled(false), "ASIC RLDP can be disabled");
 	CHECK(!(hw_reg_get(RTL837X_RLDP_CTRL) & BITU16(RLDP_ENABLE_BIT))
 	      && (hw_reg_get(RTL837X_RLDP_CTRL) & BITU16(RLPP_ENABLE_BIT)),

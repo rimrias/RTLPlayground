@@ -41,10 +41,13 @@ is used.
 ## Recovery
 
 Loop-detected blocking is intentionally manual. Disabling detection does not
-restore ports already blocked by RLPP. The verified recovery path is physical
-link-down or Admin Disable, which makes the ASIC re-evaluate and clear the loop
-bitmap. Per-port command clear is phase two and is rejected by the ASIC backend
-until a safe targeted operation is proven.
+restore ports already blocked by RLPP. The clear command uses the verified
+recovery path: for a copper port it briefly applies PHY Admin Disable, waits for
+the ASIC to re-evaluate `0x1090`, then restores the PHY Admin state while
+preserving the original speed/autonegotiation configuration. The command
+succeeds only if the target status bit is actually clear on readback. Because
+this is a link-down re-evaluation, other ports in the same physical loop group
+can be cleared too.
 
 ASIC RLDP/RLPP and STP cannot be enabled at the same time. If either is active,
 the other command fails explicitly instead of making the two blocking engines
@@ -92,8 +95,8 @@ loopdetect <port> enable
 loopdetect <port> disable
 ```
 
-The clear commands are runtime-only and supported only by the Software backend.
-The ASIC backend returns an error and does not report a successful clear:
+The clear commands are runtime-only. Under ASIC they cause a short copper PHY
+link-down/re-enable sequence and return an error if `0x1090` did not clear:
 
 ```text
 loopdetect clear

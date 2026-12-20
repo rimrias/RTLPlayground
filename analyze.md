@@ -1049,6 +1049,29 @@ generated frameのEthernet source MACを設定する別レジスタはまだ残�
 RTLPlaygroundはread-modify-writeとreadbackを使って
 `loopdetect <port> enable|disable`をASICへ直接反映できるため、Web UIの
 ASIC per-port toggle制限も解除した。
+
+## 7. Time Interval UI設定の実機確認（`LoopDetect_4.pcapng`）
+
+Web UIでTime Intervalを4秒へ設定した場合:
+
+```text
+packets:       178
+duration:      9.256 sec
+RLDP frames:   2
+EtherType:     0x8899
+measured gap:  4.000501 sec
+```
+
+`/loop.json`はキャプチャ期間を通じて次を返した。
+
+```json
+{"backend":"asic","interval":4,"intervalMax":65,"recovery":0}
+```
+
+Software probe `0x9000` は存在せず、ASIC RLDP intervalが設定値どおり
+4.0005秒になった。これにより、Web UI → CLI command history →
+`loop_set_interval()` → `0x1074` readback → ASIC wire outputの一連の経路を
+実機で確認した。
 20. 回復タイマーが全体共通か、検出ポートごとに独立しているか
 21. Recovery解除からストーム開始までの正確なイベント順序
 22. ストーム終了から再遮断までの状態遷移

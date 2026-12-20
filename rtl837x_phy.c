@@ -362,6 +362,7 @@ void phy_set_speed(void) __banked
 			print_string("UNKNOWN");
 			break;
 		}
+
 	}
 	write_char('\n');
 
@@ -443,6 +444,18 @@ void phy_set_speed(void) __banked
 		}
 		phy_write(phy_settings.port, PHY_MMD_AN, PHY_ANEG_CTRL, 0x3000);	// Enable AN
 	}
+}
+
+bool phy_admin_set(uint8_t port, bool enabled) __banked
+{
+	static __xdata uint16_t value;
+
+	phy_read(port, PHY_MMD31, 0xa610);
+	value = SFR_DATA_U16;
+	phy_write(port, PHY_MMD31, 0xa610,
+	    enabled ? value & ~0x0800 : value | 0x0800);
+	phy_read(port, PHY_MMD31, 0xa610);
+	return !!(SFR_DATA_U16 & 0x0800) == !enabled;
 }
 
 

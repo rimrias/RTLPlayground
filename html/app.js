@@ -4757,10 +4757,10 @@ function loopLoad() {
                     postCmd("loopdetect clear " + p.port).then(loopLoad).catch(function() {});
                 }
             });
-            clear.disabled = s.backend === "asic" || !p.blocked;
+            clear.disabled = !p.blocked;
             tr.insertCell().appendChild(clear);
         });
-        $("loopclearall").disabled = s.backend === "asic";
+        $("loopclearall").disabled = !s.ports.some(function(p) { return p.blocked; });
     });
 }
 

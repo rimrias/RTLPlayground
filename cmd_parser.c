@@ -1730,7 +1730,7 @@ static void parse_loop(void)
 	}
 	if (cmd_words_len == 2 && cmd_compare(1, "clear")) {
 		if (!loop_clear_all()) {
-			cmd_error("ASIC loop blocks cannot be cleared by command; use port Admin Disable\n");
+			cmd_error("Loop blocks could not be cleared; verify port and link state\n");
 			return;
 		}
 		print_string("Loop blocks cleared\n");
@@ -1741,7 +1741,7 @@ static void parse_loop(void)
 			goto err;
 		port = atoi_results_u8;
 		if (!loop_clear_port(port)) {
-			cmd_error("ASIC loop block cannot be cleared by command; use port Admin Disable\n");
+			cmd_error("Loop block could not be cleared; SFP/PHY status did not re-evaluate\n");
 			return;
 		}
 		print_string("Loop block cleared on port ");

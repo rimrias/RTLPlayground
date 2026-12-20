@@ -21,7 +21,7 @@
 2. ASIC global enable/status polling
 3. Recovery 0相当、link-down clearを実装
 4. CLI/Web互換性の実機確認
-5. explicit clearはフェーズ2で実機検証後に追加
+5. explicit clearはAdmin Disable/re-enable + readbackで実装
 ```
 
 RLDP/RLPPはWeb UI上の別選択モードではない。Loop Detectionを有効にすると、RLDPが検出/probe、RLPPが防止/actionを担当する2段構成と考えられる。
@@ -331,10 +331,14 @@ Software backend:
   clear all/port -> stp_loop_block(..., false)
 
 ASIC backend:
-  clear all/port -> ERR_NOT_SUPPORTED
+  clear all/port -> PHY Admin Disable
+                 -> 0x1090 readback
+                 -> PHY Admin Enable
 ```
 
-将来のASIC clearは、実際に`0x1090`がclearされたreadback確認ができた場合だけ成功を返す。
+ASIC clearは、実際に`0x1090`がclearされたreadback確認ができた場合だけ成功を返す。
+clear前後でspeed/autonegotiation registerは変更しない。PHY MMD31
+`0xA610`のAdmin bitだけをdisable→enableする。
 
 ## 6. レジスタ操作
 
@@ -404,7 +408,9 @@ ASIC backendでは、解除方法を2種類に分ける。
   - loopdetect clear <port>
 ```
 
-自然解除は実機で確認済みである。任意解除のレジスタ操作は未確認であり、初期実装対象外とする。
+自然解除は実機で確認済みである。フェーズ2では、任意clearを確認済みの
+Admin Disableによるlink-downイベントへ変換する。これはloop-group単位の解除であり、
+同一loopの複数`0x1090` bitがclearされることを許容する。
 
 内部状態だけを0にする実装は禁止する。ASICがblockedを保持している状態でUIだけnormalにすると危険である。
 
@@ -626,10 +632,10 @@ per-port target bit clearが確認できる:
   -> loopdetect clear <port>実装可能
 
 loop-group clearしか確認できない:
-  -> loopdetect clearは全体解除としてのみ実装可能
+  -> loopdetect clear <port>は対象PHYをlink-downさせ、loop-group解除をreadbackする
 
 link-down/recovery以外で解除不可:
-  -> ASIC backendの任意clearはunsupported
+  -> clear失敗を返し、port Admin stateは必ず復元する
 ```
 
 ## 8. Recoveryの扱い
@@ -726,7 +732,7 @@ rtl837x_port.c
 
 cmd_parser.c
   backend切替が必要な場合のみ新コマンド
-  unsupported clearを明示
+  clear失敗を明示
 
 httpd/page_impl.c
   既存JSONを維持しつつbackendを追加
@@ -748,7 +754,7 @@ doc/loop-detection.md
 | A | Read-only status、global control、reg diagnostic | 既存Software | Software |
 | B | RTL8372/RTL8373 ASIC RLDP/RLPP、Recovery 0、100ms polling | unsupported | ASIC |
 | C | link-down/Admin DisableとWeb/APIの実機受入 | unsupported | ASIC |
-| D | 任意clearとsource MAC設定経路の手段確定 | 対応 | ASIC |
+| D | Admin link bounceによる任意clear | 対応 | ASIC |
 | E | clear開放後の回帰・実機受入 | 対応 | ASIC |
 
 ### Unit tests
@@ -794,7 +800,7 @@ ASICバックエンドを既定にする条件:
 - OFF後のblock保持を再現できる
 - port3/4 loop後にport3 link-downで両ポートのLoop bitが解除される
 - port3 Admin Disableでも両ポートのLoop bitが解除される
-- clearまたは明示的なunsupported behaviorがある
+- clearまたは明示的な失敗動作があり、成功時はreadback済み
 - link-down/re-linkupの状態遷移を記録できる
 - ARP/DHCPv6ストーム再発時間が許容される
 - software backendの既存テストがすべて通る
@@ -815,6 +821,13 @@ RTL8372NのHC-SWTG124ASで以下を確認した。
 - detect countが2→4へ増加し、stable blocked bitmapでは再countしない
 - `lastTx:-1`、`lastRx:4`がASIC情報の制約どおり表示される
 - 6.7秒のblocked観測でARP/IPv6 stormは発生しない
+
+追加のTime Interval受入試験:
+
+- Web UIで4秒へ設定
+- `/loop.json`が`interval:4`, `intervalMax:65`, `recovery:0`を返す
+- ASIC `0x8899` probeの実測間隔が4.000501秒
+- 旧Software `0x9000` probeは観測されない
 
 未解決事項はASIC generated frameのEthernet source MACである。switch MAC
 `1C:2A:A3:1A:78:E2`に対してcapture上は`00:E0:4C:00:00:00`となった。
@@ -843,7 +856,8 @@ runtime status
 ```
 
 リンクダウンおよびAdmin Disableによる解除は実機で確認できた。一方、
-ユーザーコマンドによる任意clearとRecoveryの再開手順は未確定である。
+ユーザーコマンドによる任意clearはPHY Admin Disable/re-enable + 0x1090
+readbackで実装した。Recovery 4～255秒のASIC再開手順は未確定である。
 
 フェーズ1の実装方針は:
 
@@ -852,8 +866,8 @@ runtime status
 - Software backendを明示切替の互換経路として維持
 - Recovery 0のみ実装
 - link-down/Admin Disableを標準解除経路として扱う
-- clear commandはASIC backendではunsupportedを明示
-- explicit clear、source MAC設定経路、recovery、bit 2はフェーズ2で確認
+- clear commandはASIC backendでAdmin Disable/re-enable + `0x1090` readbackを使用
+- source MAC設定経路、Recovery再開、bit 2はフェーズ2で確認
 
 `0x4E1C`をRLDPのper-port controlとして扱う前解析は誤りだった。これはPVID
 registerであり、VLAN設定を破壊するためフェーズ1実装から完全に除外した。
