@@ -286,11 +286,11 @@ bool loop_set_backend(enum loop_backend backend) __banked
 	return !was_enabled || loop_set_enabled(true);
 }
 
-bool loop_set_enabled(bool enabled) __banked
+bool loop_set_enabled(bool enabled) __banked __reentrant
 {
-	uint32_t ctrl;
-	uint32_t id_hi;
-	uint32_t id_lo;
+	static __xdata uint32_t ctrl;
+	static __xdata uint32_t id_hi;
+	static __xdata uint32_t id_lo;
 
 	if (loop_backend == LOOP_BACKEND_ASIC_RLDP) {
 		if (!loop_asic_available() || (enabled && stp_enabled))
@@ -373,7 +373,7 @@ bool loop_set_interval(uint16_t seconds) __banked __reentrant
 	return true;
 }
 
-bool loop_set_port(uint8_t port, bool enabled) __banked
+bool loop_set_port(uint8_t port, bool enabled) __banked __reentrant
 {
 	if (!loop_port_valid(port))
 		return false;
