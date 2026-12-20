@@ -160,6 +160,12 @@ var LANG = {
         loop_last: "Last detection",
         loop_none: "none",
         loop_note: "Blocked ports stay blocked until explicitly cleared, including when loop detection is disabled.",
+        loop_interval: "Time Interval [s]",
+        loop_backend: "Backend",
+        loop_recovery: "Recovery Time [s]",
+        loop_recovery_note: "ASIC recovery is manual in this release; Recovery Time must be 0. Switch to Software backend to use 4-255 s automatic recovery.",
+        loop_interval_err: "Time Interval must be 1-32767 seconds",
+        loop_recovery_err: "Recovery Time must be 0 or 4-255 seconds",
         stp_pcs: "Path cost",
         stp_pcs_long: "Long (32 bit)",
         stp_pcs_short: "Short (16 bit)",
@@ -555,6 +561,12 @@ var LANG = {
         loop_last: "最後の検出",
         loop_none: "なし",
         loop_note: "遮断されたポートは、ループ検出を無効にしても、明示的に解除するまで遮断状態を維持します。",
+        loop_interval: "Time Interval [秒]",
+        loop_backend: "バックエンド",
+        loop_recovery: "Recovery Time [秒]",
+        loop_recovery_note: "ASICでは本リリースのRecoveryは手動です。Recovery Timeは0のみ設定できます。4～255秒を使う場合はSoftware backendへ切替えてください。",
+        loop_interval_err: "Time Intervalは1～32767秒で指定してください",
+        loop_recovery_err: "Recovery Timeは0、または4～255秒で指定してください",
         st_title: "ポート統計",
         st_h: "起動からの累計",
         st_txg: "TX 正常",
@@ -882,6 +894,12 @@ var LANG = {
         loop_last: "最近检测",
         loop_none: "无",
         loop_note: "即使禁用环路检测，已阻断端口也会保持阻断，直到明确解除。",
+        loop_interval: "检测间隔 [秒]",
+        loop_backend: "后端",
+        loop_recovery: "恢复时间 [秒]",
+        loop_recovery_note: "ASIC恢复目前仅支持手动；恢复时间必须为0。要使用4-255秒，请切换到Software后端。",
+        loop_interval_err: "检测间隔必须为1-32767秒",
+        loop_recovery_err: "恢复时间必须为0或4-255秒",
         stp_pcs: "路径开销",
         stp_pcs_long: "长格式 (32 bit)",
         stp_pcs_short: "短格式 (16 bit)",
@@ -1445,6 +1463,12 @@ var LANG = {
         loop_last: "Última detección",
         loop_none: "ninguna",
         loop_note: "Los puertos bloqueados permanecen bloqueados hasta su desbloqueo explícito, incluso si se desactiva la detección.",
+        loop_interval: "Intervalo [s]",
+        loop_backend: "Backend",
+        loop_recovery: "Recuperación [s]",
+        loop_recovery_note: "La recuperación ASIC es manual; use 0. Para 4-255 s, cambie al backend Software.",
+        loop_interval_err: "El intervalo debe ser 1-32767 segundos",
+        loop_recovery_err: "La recuperación debe ser 0 o 4-255 segundos",
         stp_pcs: "Coste de ruta",
         stp_pcs_long: "Largo (32 bits)",
         stp_pcs_short: "Corto (16 bits)",
@@ -1682,6 +1706,12 @@ var LANG = {
         loop_last: "Dernière détection",
         loop_none: "aucune",
         loop_note: "Les ports bloqués restent bloqués jusqu'à un déblocage explicite, même si la détection est désactivée.",
+        loop_interval: "Intervalle [s]",
+        loop_backend: "Backend",
+        loop_recovery: "Récupération [s]",
+        loop_recovery_note: "La récupération ASIC est manuelle ; utilisez 0. Pour 4-255 s, utilisez le backend logiciel.",
+        loop_interval_err: "L'intervalle doit être compris entre 1 et 32767 secondes",
+        loop_recovery_err: "La récupération doit être 0 ou entre 4 et 255 secondes",
         stp_pcs: "Coût du chemin",
         stp_pcs_long: "Long (32 bit)",
         stp_pcs_short: "Court (16 bit)",
@@ -2083,6 +2113,12 @@ var LANG = {
         loop_last: "Letzte Erkennung",
         loop_none: "keine",
         loop_note: "Blockierte Ports bleiben bis zum ausdrücklichen Aufheben blockiert, auch wenn die Erkennung deaktiviert wird.",
+        loop_interval: "Zeitintervall [s]",
+        loop_backend: "Backend",
+        loop_recovery: "Wiederherstellung [s]",
+        loop_recovery_note: "ASIC-Wiederherstellung ist manuell; verwenden Sie 0. Für 4-255 s auf Software-Backend wechseln.",
+        loop_interval_err: "Das Intervall muss 1-32767 Sekunden betragen",
+        loop_recovery_err: "Die Wiederherstellungszeit muss 0 oder 4-255 Sekunden betragen",
         stp_pcs: "Pfadkosten-Format",
         stp_pcs_long: "Lang (32 Bit)",
         stp_pcs_short: "Kurz (16 Bit)",
@@ -2532,6 +2568,8 @@ var CONF_CMDS = [
     /^lldp\s+(on|off)$/,
     /^loopdetect\s+(on|off)$/,
     /^loopdetect\s+backend\s+(software|asic)$/,
+    /^loopdetect\s+interval\s+\d{1,5}$/,
+    /^loopdetect\s+recovery\s+\d{1,3}$/,
     /^loopdetect\s+[1-9]\s+(enable|disable)$/,
     /^bw\s+(in|out)\s+\d+\s+\S+$/,
     /^storm\s+\d+\s+(bcast|mcast|ucast|umcast)\s+(off|\d+\s+(pps|kbps))$/,
@@ -4680,6 +4718,12 @@ function loopLoad() {
         });
         updateStrip();
         $("loop_en").checked = s.on;
+        $("loop_backend").value = s.backend;
+        $("loop_interval").value = s.interval;
+        $("loop_interval").max = s.intervalMax;
+        $("loop_recovery").value = s.recovery;
+        $("loop_recovery").disabled = s.backend === "asic";
+        $("loop_timing_note").textContent = s.backend === "asic" ? t("loop_recovery_note") : "";
         $("looplast").textContent = s.lastRx < 0 ? t("loop_none") :
             t("loop_last") + ": " + (s.lastTx < 0 ? s.lastRx : s.lastTx + " \u2192 " + s.lastRx) +
                 " (" + s.count + ")";
@@ -4704,7 +4748,6 @@ function loopLoad() {
                 }), h("i")
             ]);
             sw.firstChild.checked = p.probe;
-            sw.firstChild.disabled = s.backend === "asic";
             tr.insertCell().appendChild(sw);
             tr.insertCell().textContent = t(p.blocked ? "loop_blocked" : p.link ? "loop_normal" : "loop_down");
             var clear = h("button", {
@@ -4726,9 +4769,29 @@ $("loop_en").addEventListener("change", function() {
     postCmd("loopdetect " + (el.checked ? "on" : "off")).then(loopLoad).catch(function() {
         el.checked = !el.checked;
     });
+    $("loop_backend").addEventListener("change", function() {
+        var el = this;
+        postCmd("loopdetect backend " + el.value).then(loopLoad).catch(function() {
+            loopLoad();
+        });
+    });
 });
 $("loopclearall").addEventListener("click", function() {
     postCmd("loopdetect clear").then(loopLoad).catch(function() {});
+});
+$("loop_timing_apply").addEventListener("click", function() {
+    var interval = Number($("loop_interval").value);
+    var recovery = Number($("loop_recovery").value);
+    if (!Number.isInteger(interval) || interval < 1 || interval > Number($("loop_interval").max)) {
+        toast(t("loop_interval_err"));
+        return;
+    }
+    if (!Number.isInteger(recovery) || (recovery !== 0 && recovery < 4) || recovery > 255) {
+        toast(t("loop_recovery_err"));
+        return;
+    }
+    postCmds(["loopdetect interval " + interval, "loopdetect recovery " + recovery])
+        .then(loopLoad).catch(function() {});
 });
 var loopPoller = new Poller(function() {
     return loopLoad().catch(function() {})
@@ -5294,6 +5357,8 @@ var CONF_OVERWRITE = [
     /^stp\s+(port\s+\d{1,2}|lag\s+[1-4])\s+(edge|cost|prio|guard|filter|p2p)\b/,
     /^igmp\b/, /^mtu\s+\d{1,2}\b/, /^storm\s+\d{1,2}\s+(bcast|mcast|ucast|umcast)\b/,
     /^loopdetect\s+backend\b/,
+    /^loopdetect\s+interval\b/,
+    /^loopdetect\s+recovery\b/,
     /^loopdetect\s+[1-9]\b/,
 ];
 var CONF_TOGGLE = [/^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|off)$/, /^(lldp)\s+(on|off)$/, /^(loopdetect)\s+(on|off)$/, /^(stp\s+(port\s+\d{1,2}|lag\s+[1-4]))\s+(on|off)$/];
@@ -5302,11 +5367,17 @@ function mergeConf(base, texts) {
     var conf = base.slice();
     var seenLoop = {};
     var seenLoopBackend = false;
+    var seenLoopTiming = {};
     var normalized = [];
     for (var b = conf.length - 1; b >= 0; b--) {
         if (/^loopdetect\s+backend\b/.test(conf[b])) {
             if (seenLoopBackend) continue;
             seenLoopBackend = true;
+        }
+        var tm = conf[b].match(/^loopdetect (interval|recovery)\b/);
+        if (tm) {
+            if (seenLoopTiming[tm[1]]) continue;
+            seenLoopTiming[tm[1]] = true;
         }
         var lm = conf[b].match(/^loopdetect(?: ([1-9]))? (?:on|off|enable|disable)$/);
         if (lm) {

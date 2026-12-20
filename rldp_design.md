@@ -10,7 +10,7 @@
 - `0x1070`へ固定値4を書込む理由
 - Loop状態を手動解除するASIC操作
 - Recovery Time 4～255秒の正確な再開手順
-- ASICのper-port selectorレジスタ
+- ASIC generated frameのEthernet source MAC設定経路
 - `0x1084/0x1088`の実機値
 
 フェーズ1では、RTL837xではASIC backendを既定とし、Software backendは
@@ -141,8 +141,9 @@ field mask       = 0x00000FFF
 したがって`0x4E1C`はRLDPのper-port enableレジスタではない。ここへ0/1を
 書き込むとVLAN PVIDを破壊するため、RLDP実装からは書込み禁止とする。
 
-ASICのper-port selectorは未確定である。フェーズ1ではASICを全user portで
-動作させ、`loopdetect <port> disable`はunsupportedとして明示する。
+公開RTL837x register mapにより、`0x1078`がRLDP TX port maskであることを
+確認した。1 bit/portで個別送信可否を表し、フェーズ1で個別enable/disableを
+安全に実装できる。`0x4E1C`は引き続きPVID registerであり使用禁止。
 
 ### 3.5 Runtime status
 
@@ -170,7 +171,13 @@ Recovery TimeはASIC `0x1070`ではなく、純正FWのソフトウェア状態�
 
 Recover Time後にポートを戻すと、物理ループが残っていれば短時間ARP/DHCPv6ストームが発生することを実測した。
 
-安全上、最初のASICバックエンドではRecovery Timeを0と同等にし、時間経過による自動再開を実装しない。
+安全上、ASICバックエンドではRecovery Timeを0だけ受理し、時間経過による
+自動再開を実装しない。Software backendでは4～255秒の自動clearをUI/CLIから
+設定できるが、物理ループが残る場合の再遮断窓は利用者が理解する必要がある。
+
+Time IntervalはSoftware backendで1～32767秒、ASIC backendでは
+16-bit millisecond fieldの制約により1～65秒を受理する。設定は起動configへ
+保存され、`loop.json`の`interval`/`recovery`としてWeb UIへ返す。
 
 ## 4. 互換性判断
 
@@ -269,7 +276,7 @@ bool loop_asic_available(void);
 - `0x1090`をポーリング
 - 0→1 transitionを検出イベントとして記録
 - current blocked bitmapを`loop_blocked_ports`へ反映
-- 全user portを対象とし、未確定のper-port selectorは変更しない
+- `0x1078`のTX port maskに基づき個別ポートを対象化する
 
 ### 状態ポーリング
 
@@ -359,8 +366,13 @@ bit 5を先に有効化することで、probe engine起動前に遮断actionを
 
 ### Port enable
 
-ASICのper-port enable registerは未確定であり、`0x4E1C`はPVID registerなので
-使用しない。フェーズ1では個別enableは確認だけを返し、個別disableは失敗を返す。
+```text
+reg  = 0x1078
+mask = PORT_BIT(port)
+```
+
+enableは対象bitをset、disableはclearする。readbackで対象bitが要求値と
+一致する場合だけ成功を返す。
 
 ### Status
 
@@ -736,7 +748,7 @@ doc/loop-detection.md
 | A | Read-only status、global control、reg diagnostic | 既存Software | Software |
 | B | RTL8372/RTL8373 ASIC RLDP/RLPP、Recovery 0、100ms polling | unsupported | ASIC |
 | C | link-down/Admin DisableとWeb/APIの実機受入 | unsupported | ASIC |
-| D | 任意clearとper-port selectorの実機手段確定 | 対応 | ASIC |
+| D | 任意clearとsource MAC設定経路の手段確定 | 対応 | ASIC |
 | E | clear開放後の回帰・実機受入 | 対応 | ASIC |
 
 ### Unit tests
@@ -777,7 +789,7 @@ ASICバックエンドを既定にする条件:
 - `0x106C` enable/disableの挙動が再現できる
 - `0x1074` intervalがreadback一致する
 - `0x1084/1088` source IDがMACと一致する
-- ASIC backendで全user portが対象になる
+- ASIC backendで`0x1078` TX port maskを個別変更できる
 - `0x1090` stateがWeb UIと一致する
 - OFF後のblock保持を再現できる
 - port3/4 loop後にport3 link-downで両ポートのLoop bitが解除される
@@ -787,6 +799,27 @@ ASICバックエンドを既定にする条件:
 - ARP/DHCPv6ストーム再発時間が許容される
 - software backendの既存テストがすべて通る
 - 新規ASIC backend testが通る
+- RTL8372で`0x8899` probeが送信される
+- Port3/4 loop時に`0x1090`の2bitをAPIがblockedとして表示する
+- 0→1 transitionごとだけdetect countが増える
+- 同じEthernet loop条件でARP/DHCPv6 stormを発生させない
+
+### 13.1 フェーズ1実機確認結果
+
+RTL8372NのHC-SWTG124ASで以下を確認した。
+
+- `/loop.json`が`backend:"asic"`を返す
+- Software `0x9000` probeが消え、ASIC `0x8899` probeが2秒周期で送信される
+- ループなしではPort1–6すべて`blocked:false`
+- Port3–4 loopでPort3/4だけ`blocked:true`かつ`link:true`
+- detect countが2→4へ増加し、stable blocked bitmapでは再countしない
+- `lastTx:-1`、`lastRx:4`がASIC情報の制約どおり表示される
+- 6.7秒のblocked観測でARP/IPv6 stormは発生しない
+
+未解決事項はASIC generated frameのEthernet source MACである。switch MAC
+`1C:2A:A3:1A:78:E2`に対してcapture上は`00:E0:4C:00:00:00`となった。
+`0x1084/0x1088`のloop identifierはペイロードへ反映され、block動作自体は
+成立しているが、source MAC用の別registerはフェーズ2で追跡する。
 
 ## 14. 最終判断
 
@@ -815,12 +848,12 @@ runtime status
 フェーズ1の実装方針は:
 
 - RTL8373ではASIC backendを既定として使用
-- ASICの全user port probe/status pollingを実装
+- `0x1078`によるper-port enable/disableとstatus pollingを実装
 - Software backendを明示切替の互換経路として維持
 - Recovery 0のみ実装
 - link-down/Admin Disableを標準解除経路として扱う
 - clear commandはASIC backendではunsupportedを明示
-- explicit clear、per-port selector、recovery、bit 2はフェーズ2で確認
+- explicit clear、source MAC設定経路、recovery、bit 2はフェーズ2で確認
 
 `0x4E1C`をRLDPのper-port controlとして扱う前解析は誤りだった。これはPVID
 registerであり、VLAN設定を破壊するためフェーズ1実装から完全に除外した。

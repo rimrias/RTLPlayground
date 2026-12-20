@@ -12,7 +12,7 @@ The Software backend uses:
 - wire EtherType `0x9000`
 - a compact payload containing a magic value, version, logical transmit port,
   the switch MAC address, and a rotating random token
-- a 2-second transmit interval
+- a configurable transmit interval (default 2 seconds)
 - CPU plus user-port L2 multicast entries while detection is enabled
 
 Detection starts disabled after boot unless `loopdetect on` is replayed from
@@ -23,9 +23,10 @@ loopdetect backend asic
 loopdetect backend software
 ```
 
-The ASIC backend targets all user ports. Its per-port selector register has not
-been identified, so `loopdetect <port> disable` is rejected rather than writing
-the switch PVID register at `0x4E1C`.
+The ASIC backend stores per-port probe selection in RLDP TX port mask register
+`0x1078`. Individual enable and disable commands use read-modify-write with a
+readback check. `0x4E1C` remains the unrelated VLAN PVID register and is never
+used for RLDP port selection.
 
 A frame is accepted only when its destination, protocol type, source address,
 payload switch identity, frame length, and random token all match. Version 2
@@ -67,6 +68,8 @@ loopdetect on
 loopdetect off
 loopdetect backend asic
 loopdetect backend software
+loopdetect interval <seconds>
+loopdetect recovery <seconds>
 loopdetect <port> enable
 loopdetect <port> disable
 loopdetect clear
@@ -83,6 +86,8 @@ loopdetect on
 loopdetect off
 loopdetect backend asic
 loopdetect backend software
+loopdetect interval <seconds>
+loopdetect recovery <seconds>
 loopdetect <port> enable
 loopdetect <port> disable
 ```
@@ -99,3 +104,9 @@ When the Web UI writes the current command log to flash, it retains only the
 latest global `on`/`off` command and the latest `enable`/`disable` command per
 port. Existing duplicate `loopdetect` lines are normalized in the same way when
 the configuration is saved. Only the latest backend selection is retained.
+
+Time Interval is 1-65 seconds for ASIC RLDP because each `0x1074` field is
+16-bit milliseconds, and 1-32767 seconds for the Software backend. Recovery
+Time is 0 (manual/link-driven recovery) or 4-255 seconds. Automatic recovery is
+available only for the Software backend; ASIC recovery values above zero are
+rejected until a verified hardware clear operation exists.

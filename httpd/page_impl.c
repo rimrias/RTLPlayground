@@ -690,6 +690,13 @@ void send_loop(void)
 	str_code_to_html("," JSONQUOTE("backend") ":\"");
 	str_code_to_html(loop_backend == LOOP_BACKEND_ASIC_RLDP ? "asic" : "software");
 	char_to_html('"');
+	str_code_to_html("," JSONQUOTE("interval") ":");
+	itoa16_html(loop_interval_s);
+	str_code_to_html("," JSONQUOTE("intervalMax") ":");
+	itoa16_html(loop_backend == LOOP_BACKEND_ASIC_RLDP
+	    ? LOOP_MAX_ASIC_INTERVAL_S : LOOP_MAX_INTERVAL_S);
+	str_code_to_html("," JSONQUOTE("recovery") ":");
+	itoa_html(loop_recovery_s);
 	str_code_to_html("," JSONQUOTE("count") ":");
 	itoa16_html(loop_detect_count);
 	str_code_to_html("," JSONQUOTE("lastTx") ":");

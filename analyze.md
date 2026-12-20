@@ -246,7 +246,7 @@ flash 0x1FC000: 1C 2A A3 33 0B 49
 
 当初の解析では`0x4E1C`をper-port RLDP設定としたが、実装との再照合で
 既存PVID registerと完全一致したため、この同定は誤りと判断した。
-ASICのper-port RLDP selectorは未確定である。
+ASICのper-port RLDP selectorは後続解析で`0x1078`と確定した。
 
 ```text
 logical port 0:  bits [11:0]
@@ -981,6 +981,74 @@ switch IDの構造も現行Software backendと一致する。したがって、�
 対象機HORACO HC-SWTG124ASはRTL8372Nであり、初回実装の`isRTL8373`限定が
 Software backend選択の原因だった。ASIC対応判定は`SOC_FAMILY == RTL837X`へ
 変更し、RTL8372でもASIC RLDP/RLPPを既定backendとした。
+
+## 6. ASIC置換後の実機キャプチャ
+
+### 6.1 ループなし（`LoopDetect_3.pcapng`）
+
+```text
+packets:       45
+duration:      0.863 sec
+RLDP:          1 frame
+EtherType:     0x8899
+source MAC:    00:E0:4C:00:00:00
+destination:   FF:FF:FF:FF:FF:FF
+length:        60 bytes
+```
+
+`/loop.json`は次を返した。
+
+```json
+{"on":true,"backend":"asic","count":2,"lastTx":-1,"lastRx":4}
+```
+
+Port3/4を含む全ポートが`blocked:false`であり、Software backendの`0x9000`
+フレームは存在しなかった。これによりRTL8372NでASIC backendが実際に動作し、
+`0x1090` readbackもWeb APIへ反映されることを確認した。
+
+### 6.2 Port3–4 loop（`LoopDetect_3_port3-4Loop.pcapng`）
+
+```text
+packets:       93
+duration:      6.697 sec
+RLDP:          4 frames
+interval:      2.000038 / 1.999952 / 2.000877 sec
+IPv6:          0
+ARP:           0
+storm:         なし
+```
+
+`/loop.json`は次を返した。
+
+```json
+{"on":true,"backend":"asic","count":4,"lastTx":-1,
+ "ports":[
+   {"port":3,"probe":true,"blocked":true,"link":true},
+   {"port":4,"probe":true,"blocked":true,"link":true}
+ ]}
+```
+
+loop countは2から4へ増え、Port3/4の2bitが同じ状態遷移で
+`0x1090`に現れた。hardware block中もlinkは維持されるため、Web状態表示、
+転送遮断、リンク状態の分離が成立している。Recovery 0相当で6.7秒観測中に
+再開はなく、ARP/DHCPv6 stormもなかった。
+
+### 6.3 残る差異
+
+ASICフレームのEther header source MACは`00:E0:4C:00:00:00`で、switchの
+`1C:2A:A3:1A:78:E2`ではない。一方でペイロード中には設定済みのloop
+identifierの一部が反映され、hardware loop detectionは正常に動作した。
+
+したがって`0x1084/0x1088`はloop identifierとしては反映されているが、ASIC
+generated frameのEthernet source MACを設定する別レジスタはまだ残っている。
+現時点でブロック機能への影響はないが、複数スイッチ運用やフレーム識別の
+厳密性を考慮し、source MAC registerを追加解析する。
+
+追加の公開RTL837x register map照合で`0x1078`がRLDP TX port maskであることを
+確認した。このレジスタは1bit/portで、PVID用`0x4E1C`と独立している。
+RTLPlaygroundはread-modify-writeとreadbackを使って
+`loopdetect <port> enable|disable`をASICへ直接反映できるため、Web UIの
+ASIC per-port toggle制限も解除した。
 20. 回復タイマーが全体共通か、検出ポートごとに独立しているか
 21. Recovery解除からストーム開始までの正確なイベント順序
 22. ストーム終了から再遮断までの状態遷移

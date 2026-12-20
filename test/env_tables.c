@@ -91,6 +91,8 @@ bool lldp_enabled;
 uint16_t lldp_logical_port_status;
 bool loop_enabled;
 enum loop_backend loop_backend;
+uint16_t loop_interval_s = 2;
+uint8_t loop_recovery_s;
 uint16_t loop_probe_ports;
 uint16_t loop_blocked_ports;
 uint16_t loop_detect_count;
