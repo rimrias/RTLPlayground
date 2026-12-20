@@ -38,16 +38,13 @@ In the Software backend, the FDB entry keeps user-port forwarding enabled while
 it sends a copy to the CPU. In the ASIC backend no software FDB trap or CPU probe
 is used.
 
-## Recovery
+## Clearing a block
 
 Loop-detected blocking is intentionally manual. Disabling detection does not
-restore ports already blocked by RLPP. The clear command uses the verified
-recovery path: for a copper port it briefly applies PHY Admin Disable, waits for
-the ASIC to re-evaluate `0x1090`, then restores the PHY Admin state while
-preserving the original speed/autonegotiation configuration. The command
-succeeds only if the target status bit is actually clear on readback. Because
-this is a link-down re-evaluation, other ports in the same physical loop group
-can be cleared too.
+restore ports already blocked by RLPP. The ASIC clear command currently tests
+`0x1090` as Write-1-to-Clear: it writes only the selected port bit and succeeds
+only if that bit reads back as zero. Natural physical link-down or Admin Disable
+also clears the ASIC loop state.
 
 ASIC RLDP/RLPP and STP cannot be enabled at the same time. If either is active,
 the other command fails explicitly instead of making the two blocking engines
@@ -69,7 +66,7 @@ detection is enabled, configured probe ports, blocked ports, link state, and the
 last detected port pair. ASIC detection has no externally observable transmit
 port, so `lastTx` is `-1`.
 
-Configuration and recovery use the existing authenticated `/cmd` endpoint:
+Configuration and block clearing use the existing authenticated `/cmd` endpoint:
 
 ```text
 loopdetect on
@@ -77,7 +74,6 @@ loopdetect off
 loopdetect backend asic
 loopdetect backend software
 loopdetect interval <seconds>
-loopdetect recovery <seconds>
 loopdetect <port> enable
 loopdetect <port> disable
 loopdetect clear
@@ -95,13 +91,12 @@ loopdetect off
 loopdetect backend asic
 loopdetect backend software
 loopdetect interval <seconds>
-loopdetect recovery <seconds>
 loopdetect <port> enable
 loopdetect <port> disable
 ```
 
-The clear commands are runtime-only. Under ASIC they cause a short copper PHY
-link-down/re-enable sequence and return an error if `0x1090` did not clear:
+The clear commands are runtime-only. Under ASIC they use the target-bit
+`0x1090` write and return an error if the bit did not clear:
 
 ```text
 loopdetect clear
@@ -114,7 +109,6 @@ port. Existing duplicate `loopdetect` lines are normalized in the same way when
 the configuration is saved. Only the latest backend selection is retained.
 
 Time Interval is 1-65 seconds for ASIC RLDP because each `0x1074` field is
-16-bit milliseconds, and 1-32767 seconds for the Software backend. Recovery
-Time is 0 (manual/link-driven recovery) or 4-255 seconds. Automatic recovery is
-available only for the Software backend; ASIC recovery values above zero are
-rejected until a verified hardware clear operation exists.
+16-bit milliseconds, and 1-32767 seconds for the Software backend. Automatic
+Recovery Time is intentionally not provided: blocked ports remain blocked until
+the clear command, a link-down event, or Admin Disable.

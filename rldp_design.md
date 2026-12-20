@@ -160,7 +160,7 @@ Loop状態bitmapとして読み取る。
 
 純正FWからCPUによる直接write経路は確認できていない。Loop解除はASIC内部または別レジスタ経由と考えられる。
 
-### 3.6 Recovery
+### 3.6 Recoveryの不採用
 
 Recovery TimeはASIC `0x1070`ではなく、純正FWのソフトウェア状態にある。
 
@@ -171,13 +171,12 @@ Recovery TimeはASIC `0x1070`ではなく、純正FWのソフトウェア状態�
 
 Recover Time後にポートを戻すと、物理ループが残っていれば短時間ARP/DHCPv6ストームが発生することを実測した。
 
-安全上、ASICバックエンドではRecovery Timeを0だけ受理し、時間経過による
-自動再開を実装しない。Software backendでは4～255秒の自動clearをUI/CLIから
-設定できるが、物理ループが残る場合の再遮断窓は利用者が理解する必要がある。
+RTLPlaygroundでは自動Recovery Timeを実装しない。blocked portはclear
+command、物理link-down、またはAdmin Disableで解除されるまで遮断を維持する。
 
 Time IntervalはSoftware backendで1～32767秒、ASIC backendでは
 16-bit millisecond fieldの制約により1～65秒を受理する。設定は起動configへ
-保存され、`loop.json`の`interval`/`recovery`としてWeb UIへ返す。
+保存され、`loop.json`の`interval`としてWeb UIへ返す。
 
 ## 4. 互換性判断
 
@@ -213,14 +212,11 @@ Time IntervalはSoftware backendで1～32767秒、ASIC backendでは
 
 次は完全な解除手段を確認するまで実装しない。
 
-- `loopdetect clear`をASIC bitmap直接操作として実装すること
-- `loopdetect clear <port>`をASIC bitmap直接操作として実装すること
-- Recovery Time 4～255秒
 - `0x1070`の変更
 - `0x106C` bit 2の変更
 - 既存blockを保持したOFFからの状態復元
 
-既存のclearコマンドを成功形に見せてはいけない。ASIC backendでは、明示的なclear操作はエラーまたは`not supported`を返し、link-downまたはAdmin Disableを利用するよう案内する。
+ASIC clearはtarget-bit W1C仮説として書込みとreadbackを行う。bitが0にならなければ失敗を返す。
 
 ## 5. 推奨アーキテクチャ
 
@@ -633,32 +629,17 @@ per-port target bit clearが確認できる:
   -> loopdetect clear <port>実装可能
 
 loop-group clearしか確認できない:
-  -> loopdetect clear <port>は対象PHYをlink-downさせ、loop-group解除をreadbackする
+  -> link-down経路では同一loop groupの複数bitが解除される
 
-link-down/recovery以外で解除不可:
-  -> clear失敗を返し、port Admin stateは必ず復元する
+W1C target writeが無効:
+  -> clear失敗を返し、blocked stateは維持する
 ```
 
-## 8. Recoveryの扱い
+## 8. 自動Recoveryの不採用
 
-ASIC backend初期版では次を選ぶ。
-
-```text
-Recovery Time = 0相当
-```
-
-実機で確認済み:
-
-- 36秒以上自動再開しない
-- リンクダウン/re-linkupで解除される可能性
-
-4～255秒の自動Recoveryは次が判明してから実装する。
-
-- 開始トリガー
-- blocked portごとのtimer
-- 再開レジスタ操作
-- `0x1090`の再検出までの遅延
-- Storm Controlとの相互作用
+RTLPlaygroundにはRecovery Time設定を設けない。blocked portはclear command、
+物理link-down、またはAdmin Disableまで維持する。時間経過による自動再開は
+ストーム窓を作るため実装しない。
 
 ## 9. STPとの関係
 

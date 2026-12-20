@@ -253,12 +253,11 @@ static void t_loop(void)
 	loop_last_tx_port = 0;
 	loop_last_rx_port = 2;
 	loop_interval_s = 7;
-	loop_recovery_s = 0;
 	send_loop();
 	CHECK(has("\"on\":true"), "loop detection is enabled");
 	CHECK(has("\"count\":3"), "the detection counter is emitted");
-	CHECK(has("\"interval\":7") && has("\"recovery\":0"),
-	      "loop timer settings are emitted");
+	CHECK(has("\"interval\":7") && !has("\"recovery\""),
+	      "loop interval is emitted without obsolete recovery state");
 	CHECK(has("\"lastTx\":1") && has("\"lastRx\":3"), "last ports are front-panel numbers");
 	CHECK(has("\"probe\":true") && has("\"blocked\":true"), "probe and blocked state are present");
 	CHECK(slen <= TCP_OUTBUF_SIZE, "fits the buffer");

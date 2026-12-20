@@ -206,16 +206,6 @@ int main(void)
 	reset();
 	make_rx(4, false);
 	loop_in();
-	CHECK(loop_set_recovery(3) == false && loop_recovery_s == 0,
-	      "invalid Recovery Time values are rejected");
-	CHECK(loop_set_recovery(4), "Software Recovery Time accepts 4 seconds");
-	ticks = 4 * SYS_TICK_HZ - 1;
-	loop_tick();
-	CHECK(loop_blocked_ports & PORT_BIT(4), "recovery waits for the configured time");
-	ticks++;
-	loop_tick();
-	CHECK(!(loop_blocked_ports & PORT_BIT(4)) && clear_calls == 1,
-	      "Software recovery clears an expired block");
 	CHECK(!loop_set_interval(0) && loop_interval_s == LOOP_DEFAULT_INTERVAL_S,
 	      "interval zero is rejected without changing the setting");
 	CHECK(loop_set_interval(3) && loop_interval_s == 3,
@@ -322,8 +312,6 @@ int main(void)
 	      "ASIC interval is programmed in both millisecond fields");
 	CHECK(!loop_set_interval(66) && loop_interval_s == 5,
 	      "ASIC intervals beyond the 16-bit millisecond fields are rejected");
-	CHECK(!loop_set_recovery(4) && loop_recovery_s == 0,
-	      "unverified ASIC automatic recovery is rejected");
 	CHECK(hw_reg_get(RTL837X_RLDP_ID_HI) == 0x02112233,
 	      "the first four switch MAC bytes are installed as the loop ID");
 	CHECK(hw_reg_get(RTL837X_RLDP_ID_LO) == 0x00004455,

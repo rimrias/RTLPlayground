@@ -1779,20 +1779,6 @@ static void parse_loop(void)
 		print_string(" seconds\n");
 		return;
 	}
-	if (cmd_words_len == 3 && cmd_compare(1, "recovery")) {
-		if (!atoi_short(cmd_words_b[2]) || atoi_results_short > LOOP_MAX_RECOVERY_S
-		    || !loop_set_recovery((uint8_t)atoi_results_short)) {
-			if (loop_backend == LOOP_BACKEND_ASIC_RLDP && atoi_results_short != 0)
-				cmd_error("ASIC loop recovery supports 0 only until safe clear is verified\n");
-			else
-				cmd_error("Loop recovery must be 0 or 4-255 seconds\n");
-			return;
-		}
-		print_string("Loop recovery set to ");
-		itoa_short(loop_recovery_s);
-		print_string(" seconds\n");
-		return;
-	}
 	if (cmd_words_len != 3 || !cmd_parse_port_separator(cmd_words_b[1]))
 		goto err;
 
@@ -1814,7 +1800,6 @@ err:
 		  "  loopdetect on|off\n"
 		  "  loopdetect backend software|asic\n"
 		  "  loopdetect interval <1-32767>\n"
-		  "  loopdetect recovery <0|4-255>\n"
 		  "  loopdetect <port> enable|disable\n"
 		  "  loopdetect clear [<port>]\n");
 }

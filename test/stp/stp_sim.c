@@ -31,7 +31,6 @@ bool stp_enabled;
 bool loop_enabled;
 enum loop_backend loop_backend;
 uint16_t loop_interval_s = 2;
-uint8_t loop_recovery_s;
 uint16_t management_vlan;
 uint8_t cmd_buffer[CMD_BUF_SIZE];
 uint8_t cmd_words_len;
