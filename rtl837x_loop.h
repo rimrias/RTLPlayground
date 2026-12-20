@@ -40,7 +40,7 @@ bool loop_in(void) __banked;
 bool loop_set_port(uint8_t port, bool enabled) __banked;
 bool loop_set_enabled(bool enabled) __banked;
 bool loop_set_backend(enum loop_backend backend) __banked;
-bool loop_set_interval(uint16_t seconds) __banked;
+bool loop_set_interval(uint16_t seconds) __banked __reentrant;
 bool loop_set_recovery(uint8_t seconds) __banked;
 bool loop_asic_available(void) __banked;
 void loop_reconfigure(void) __banked;

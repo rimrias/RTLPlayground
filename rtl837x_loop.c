@@ -42,6 +42,7 @@ struct loop_packet {
 #define LOOP_I ((__xdata struct loop_packet *)uip_buf)
 
 static __xdata struct timer loop_timer;
+static __xdata struct timer loop_second_timer;
 __xdata bool loop_enabled;
 __xdata enum loop_backend loop_backend;
 static __xdata bool loop_fdb_trapped;
@@ -52,10 +53,10 @@ __xdata uint8_t loop_last_tx_port;
 __xdata uint8_t loop_last_rx_port;
 static __xdata uint8_t loop_token[LOOP_TOKEN_LENGTH];
 static __xdata uint16_t loop_asic_status;
-static __xdata uint32_t loop_software_started;
-static __xdata uint32_t loop_software_duration;
+static __xdata uint16_t loop_software_remaining_s;
 static __xdata uint32_t loop_recovery_duration;
 static __xdata uint32_t loop_blocked_at[CPU_LOGICAL_PORT];
+static __xdata uint32_t loop_port_mask_work;
 __xdata uint16_t loop_interval_s;
 __xdata uint8_t loop_recovery_s;
 
@@ -196,8 +197,8 @@ void loop_init(void) __banked
 	loop_asic_status = 0;
 	loop_interval_s = LOOP_DEFAULT_INTERVAL_S;
 	loop_recovery_s = 0;
-	loop_software_started = ticks;
-	loop_software_duration = (uint32_t)LOOP_DEFAULT_INTERVAL_S * SYS_TICK_HZ;
+	loop_software_remaining_s = LOOP_DEFAULT_INTERVAL_S;
+	timer_set(&loop_second_timer, SYS_TICK_HZ);
 	loop_recovery_duration = 0;
 	loop_enabled = loop_backend == LOOP_BACKEND_ASIC_RLDP
 	    && !!(loop_reg_get(RTL837X_RLDP_CTRL) & BITU16(RLDP_ENABLE_BIT));
@@ -215,7 +216,7 @@ void loop_init(void) __banked
 		return;
 	}
 	loop_new_token();
-	loop_software_started = ticks;
+	timer_restart(&loop_second_timer);
 }
 
 bool loop_asic_available(void) __banked
@@ -262,7 +263,8 @@ bool loop_set_backend(enum loop_backend backend) __banked
 	} else {
 		loop_enabled = false;
 		loop_new_token();
-		loop_software_started = ticks;
+		loop_software_remaining_s = loop_interval_s;
+		timer_set(&loop_second_timer, SYS_TICK_HZ);
 	}
 	return true;
 }
@@ -325,13 +327,14 @@ bool loop_set_enabled(bool enabled) __banked
 		loop_new_token();
 	loop_enabled = enabled;
 	loop_reconfigure();
-	loop_software_started = ticks;
+	loop_software_remaining_s = loop_interval_s;
+	timer_restart(&loop_second_timer);
 	return true;
 }
 
-bool loop_set_interval(uint16_t seconds) __banked
+bool loop_set_interval(uint16_t seconds) __banked __reentrant
 {
-	__xdata uint32_t value;
+	static __xdata uint32_t value;
 
 	if (seconds < LOOP_MIN_INTERVAL_S || seconds > LOOP_MAX_INTERVAL_S)
 		return false;
@@ -346,8 +349,8 @@ bool loop_set_interval(uint16_t seconds) __banked
 			return false;
 	}
 	loop_interval_s = seconds;
-	loop_software_started = ticks;
-	loop_software_duration = (uint32_t)seconds * SYS_TICK_HZ;
+	loop_software_remaining_s = seconds;
+	timer_restart(&loop_second_timer);
 	return true;
 }
 
@@ -375,20 +378,19 @@ static void loop_recovery_tick(void) __reentrant
 
 bool loop_set_port(uint8_t port, bool enabled) __banked
 {
-	uint32_t mask;
-
 	if (!loop_port_valid(port))
 		return false;
 	if (loop_backend == LOOP_BACKEND_ASIC_RLDP) {
-		mask = loop_reg_get(RTL837X_RLDP_TX_PORT_MASK);
+		loop_port_mask_work = loop_reg_get(RTL837X_RLDP_TX_PORT_MASK);
 		if (enabled)
-			mask |= PORT_BIT(port);
+			loop_port_mask_work |= PORT_BIT(port);
 		else
-			mask &= ~((uint32_t)PORT_BIT(port));
-		loop_reg_set(RTL837X_RLDP_TX_PORT_MASK, mask);
-		mask = loop_reg_get(RTL837X_RLDP_TX_PORT_MASK);
-		loop_probe_ports = (uint16_t)mask & loop_asic_user_mask();
-		return !!(mask & PORT_BIT(port)) == enabled;
+			loop_port_mask_work &= ~((uint32_t)PORT_BIT(port));
+		loop_reg_set(RTL837X_RLDP_TX_PORT_MASK, loop_port_mask_work);
+		loop_port_mask_work = loop_reg_get(RTL837X_RLDP_TX_PORT_MASK);
+		loop_probe_ports = (uint16_t)loop_port_mask_work
+		    & loop_asic_user_mask();
+		return !!(loop_port_mask_work & PORT_BIT(port)) == enabled;
 	}
 	if (enabled)
 		loop_probe_ports |= PORT_BIT(port);
@@ -410,10 +412,17 @@ void loop_tick(void) __banked
 		return;
 	}
 	loop_recovery_tick();
-	if (!loop_enabled
-	    || (uint32_t)ticks - loop_software_started < loop_software_duration)
+	if (!loop_enabled || !timer_expired(&loop_second_timer))
 		return;
-	loop_software_started += loop_software_duration;
+	do {
+		timer_reset(&loop_second_timer);
+		if (!--loop_software_remaining_s) {
+			loop_software_remaining_s = loop_interval_s;
+			break;
+		}
+	} while (timer_expired(&loop_second_timer));
+	if (loop_software_remaining_s != loop_interval_s)
+		return;
 	loop_new_token();
 
 	links = port_link_mask();
