@@ -350,9 +350,9 @@ int main(void)
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
 	CHECK(loop_set_backend(LOOP_BACKEND_SOFTWARE)
-	      && loop_backend == LOOP_BACKEND_SOFTWARE && !loop_enabled
+	      && loop_backend == LOOP_BACKEND_SOFTWARE && loop_enabled
 	      && !loop_blocked_ports,
-	      "backend switch automatically stops and clears the old ASIC backend");
+	      "backend switch preserves the enabled state on the new backend");
 
 	machine_detected.isRTL8373 = 0;
 	hw_reset();

@@ -230,6 +230,7 @@ bool loop_asic_available(void) __banked
 bool loop_set_backend(enum loop_backend backend) __banked
 {
 	static __xdata uint32_t ctrl;
+	static __xdata bool was_enabled;
 
 	if (backend != LOOP_BACKEND_SOFTWARE && backend != LOOP_BACKEND_ASIC_RLDP)
 		return false;
@@ -237,6 +238,9 @@ bool loop_set_backend(enum loop_backend backend) __banked
 		return false;
 	if (loop_backend == backend)
 		return true;
+	was_enabled = loop_enabled;
+	if (backend == LOOP_BACKEND_ASIC_RLDP && was_enabled && stp_enabled)
+		return false;
 
 	if (loop_enabled && !loop_set_enabled(false))
 		return false;
@@ -252,6 +256,8 @@ bool loop_set_backend(enum loop_backend backend) __banked
 		ctrl = loop_reg_get(RTL837X_RLDP_CTRL);
 		loop_reg_set(RTL837X_RLDP_CTRL,
 		    ctrl & ~((uint32_t)BITU16(RLPP_ENABLE_BIT)));
+		if (loop_reg_get(RTL837X_RLDP_CTRL) & BITU16(RLPP_ENABLE_BIT))
+			return false;
 	}
 	loop_reconfigure();
 	loop_backend = backend;
@@ -277,7 +283,7 @@ bool loop_set_backend(enum loop_backend backend) __banked
 		loop_software_remaining_s = loop_interval_s;
 		timer_set(&loop_second_timer, SYS_TICK_HZ);
 	}
-	return true;
+	return !was_enabled || loop_set_enabled(true);
 }
 
 bool loop_set_enabled(bool enabled) __banked
@@ -330,7 +336,10 @@ bool loop_set_enabled(bool enabled) __banked
 		    & BITU16(RLDP_ENABLE_BIT));
 		loop_asic_poll();
 		timer_restart(&loop_timer);
-		return loop_enabled == enabled;
+		return loop_enabled == enabled
+		    && (!enabled
+			|| (loop_reg_get(RTL837X_RLDP_CTRL)
+			    & BITU16(RLPP_ENABLE_BIT)));
 	}
 
 	if (enabled && !loop_enabled)
@@ -437,20 +446,23 @@ bool loop_clear_port(uint8_t port) __banked
 			return false;
 		loop_clear_before = loop_blocked_ports;
 		if (!phy_admin_set(port, false)) {
-			phy_admin_set(port, true);
+			if (!phy_admin_set(port, true))
+				phy_admin_set(port, true);
 			return false;
 		}
 		delay(100);
 		loop_asic_poll();
 		if (loop_blocked_ports & bit) {
-			phy_admin_set(port, true);
+			if (!phy_admin_set(port, true))
+				phy_admin_set(port, true);
 			return false;
 		}
 		if (loop_blocked_ports & ~loop_clear_before) {
-			phy_admin_set(port, true);
+			if (!phy_admin_set(port, true))
+				phy_admin_set(port, true);
 			return false;
 		}
-		return phy_admin_set(port, true);
+		return phy_admin_set(port, true) || phy_admin_set(port, true);
 	}
 	bit = PORT_BIT(port);
 	if (!(loop_blocked_ports & bit))

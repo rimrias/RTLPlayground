@@ -1759,7 +1759,7 @@ static void parse_loop(void)
 		else
 			goto err;
 		if (!loop_set_backend(backend)) {
-			cmd_error("Loop backend cannot be changed while active or blocked\n");
+			cmd_error("Loop backend change failed; clear blocked ports and verify ASIC/PHY readback\n");
 			return;
 		}
 		print_string("Loop backend set to ");
