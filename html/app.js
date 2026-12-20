@@ -4769,11 +4769,11 @@ $("loop_en").addEventListener("change", function() {
     postCmd("loopdetect " + (el.checked ? "on" : "off")).then(loopLoad).catch(function() {
         el.checked = !el.checked;
     });
-    $("loop_backend").addEventListener("change", function() {
-        var el = this;
-        postCmd("loopdetect backend " + el.value).then(loopLoad).catch(function() {
-            loopLoad();
-        });
+});
+$("loop_backend").addEventListener("change", function() {
+    var el = this;
+    postCmd("loopdetect backend " + el.value).then(loopLoad).catch(function() {
+        loopLoad();
     });
 });
 $("loopclearall").addEventListener("click", function() {

@@ -25,6 +25,7 @@ original-HORACO_HC_SWTG124AS.bin
 
 先頭2バイト `00 40` は、起動時にプリフェッチされるBANK0領域のサイズ `0x4000` を示す。これは既存の [doc/ghidra.md](doc/ghidra.md) の説明と一致する。
 
+
 ## 3. 静的解析で確認できた事項
 
 ### 3.1 ループ設定画面
@@ -955,6 +956,20 @@ C:\Tools\ghidra-work\bank13-regio.txt
 17. ポート3と4のどちらが遮断対象となるか
 18. ループ検出時に送信周期が一時的に変化するか
 19. Recover Time経過後、Loop状態を解除する正確なASIC/ソフトウェア順序
+
+## 4.1 ASIC長時間loopストームとbackend切替
+
+GUIのBackend selectorは`loop_en` change handler内にchange listenerが
+定義されていたため、初回enable操作前には切替不能だった。また、
+`loop_set_backend()`はactive/blocked状態を一律拒否していた。
+
+修正後は旧backendをoffし、blocked状態をclearしてreadbackし、ASICから
+離れる場合はRLPP bit 5もclearしてから新backendへ切替える。
+
+Recovery 0は時間経過で再開しない設定であり、今回の長時間ストーム原因では
+なかった。`0x1090`の0→1を検出したときに対象ポートを`0x5310`のloop block
+stateにも同期し、0へ戻るtransitionで解除するよう変更した。これにより
+ASIC status表示だけでなく実際の転送経路を二重に停止する。
 
 ## 5. RTLPlayground実測キャプチャ（`LoopDetect_2.pcapng`）
 

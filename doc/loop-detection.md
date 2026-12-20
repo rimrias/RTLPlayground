@@ -51,7 +51,12 @@ can be cleared too.
 
 ASIC RLDP/RLPP and STP cannot be enabled at the same time. If either is active,
 the other command fails explicitly instead of making the two blocking engines
-compete for port forwarding state.
+compete for port forwarding state. The ASIC detector mirrors every `0x1090`
+blocked transition into the separate loop-blocking STP state, so an ASIC loop
+status also guarantees forwarding is stopped.
+
+The Web backend selector automatically stops and clears the old backend before
+switching. A backend change fails if the old blocked bitmap cannot be cleared.
 
 The Web UI displays loop-blocked ports in the header port strip using a red
 border and `Blocked` state, and it refreshes that state from the loop status

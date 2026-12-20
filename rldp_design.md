@@ -291,6 +291,7 @@ loop_tick():
     old_status = status
 ```
 
+
 8051にpopcountを重く実装せず、最初のバージョンでは最大ポート数分のbit確認を行う。
 
 `lastRx`はnew bitのうち最初に見つかったポートとし、`lastTx`はASIC送信ポートを取得できないため`0xff`を維持する。

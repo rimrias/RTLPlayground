@@ -335,24 +335,37 @@ int main(void)
 	CHECK(loop_blocked_ports == (PORT_BIT(3) | PORT_BIT(4))
 	      && loop_detect_count == 2 && loop_last_rx_port == 4,
 	      "ASIC status transitions are counted once per newly blocked port");
+	CHECK(blocked_calls == 2 && (stp_loop_blocked & (PORT_BIT(3) | PORT_BIT(4)))
+	      == (PORT_BIT(3) | PORT_BIT(4)),
+	      "ASIC loop transitions also enforce forwarding blocks");
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
 	CHECK(loop_detect_count == 2, "a stable ASIC bitmap is not counted again");
-	CHECK(loop_clear_port(4) && !loop_blocked_ports && phy_admin_calls == 2,
-	      "ASIC clear uses a link-down and restores admin state after readback");
-	hw_reg_set(RTL837X_RLDP_STATUS, PORT_BIT(3));
-	ticks += SYS_TICK_HZ / 10;
-	loop_tick();
+	CHECK(loop_clear_port(4) && loop_blocked_ports == PORT_BIT(3)
+	      && hw_reg_get(RTL837X_RLDP_STATUS) == PORT_BIT(3),
+	      "ASIC clear writes only the requested W1C status bit");
 	hw_reg_set(RTL837X_RLDP_STATUS, 0);
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
 	CHECK(!loop_blocked_ports, "link-driven ASIC status clearing is observed by polling");
+	CHECK(!(stp_loop_blocked & (PORT_BIT(3) | PORT_BIT(4))),
+	      "ASIC status clearing also restores forwarding blocks");
 	CHECK(loop_set_enabled(false), "ASIC RLDP can be disabled");
 	CHECK(!(hw_reg_get(RTL837X_RLDP_CTRL) & BITU16(RLDP_ENABLE_BIT))
 	      && (hw_reg_get(RTL837X_RLDP_CTRL) & BITU16(RLPP_ENABLE_BIT)),
 	      "disable clears detection while retaining RLPP state");
 	CHECK(loop_set_backend(LOOP_BACKEND_SOFTWARE),
 	      "backend fallback succeeds after the ASIC state is inactive and clear");
+
+	loop_set_backend(LOOP_BACKEND_ASIC_RLDP);
+	loop_set_enabled(true);
+	hw_reg_set(RTL837X_RLDP_STATUS, PORT_BIT(4));
+	ticks += SYS_TICK_HZ / 10;
+	loop_tick();
+	CHECK(loop_set_backend(LOOP_BACKEND_SOFTWARE)
+	      && loop_backend == LOOP_BACKEND_SOFTWARE && !loop_enabled
+	      && !loop_blocked_ports,
+	      "backend switch automatically stops and clears the old ASIC backend");
 
 	machine_detected.isRTL8373 = 0;
 	hw_reset();

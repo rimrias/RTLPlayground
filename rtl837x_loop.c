@@ -101,13 +101,18 @@ static uint16_t loop_asic_poll(void) __reentrant
 {
 	uint16_t status = (uint16_t)loop_reg_get(RTL837X_RLDP_STATUS);
 	uint16_t added = status & ~loop_asic_status;
+	uint16_t removed = loop_asic_status & ~status;
 
 	loop_blocked_ports = status;
 	for (uint8_t port = MACHINE_MIN_PORT; port <= MACHINE_MAX_PORT; port++) {
-		if (!(added & PORT_BIT(port)))
-			continue;
-		loop_detect_count++;
-		loop_last_rx_port = port;
+		if (added & PORT_BIT(port)) {
+			loop_detect_count++;
+			loop_last_rx_port = port;
+			port_l2_forget_port(port);
+			stp_loop_block(port, true);
+		} else if (removed & PORT_BIT(port)) {
+			stp_loop_block(port, false);
+		}
 	}
 	loop_asic_status = status;
 	return status;
@@ -212,8 +217,8 @@ void loop_init(void) __banked
 			loop_reg_set(RTL837X_RLDP_TX_PORT_MASK,
 			    loop_probe_ports);
 		}
-		loop_asic_status = (uint16_t)loop_reg_get(RTL837X_RLDP_STATUS);
-		loop_blocked_ports = loop_asic_status;
+		loop_asic_status = 0;
+		loop_asic_poll();
 		timer_set(&loop_timer, LOOP_ASIC_POLL_TICKS);
 		return;
 	}
@@ -228,22 +233,30 @@ bool loop_asic_available(void) __banked
 
 bool loop_set_backend(enum loop_backend backend) __banked
 {
+	static __xdata uint32_t ctrl;
+
 	if (backend != LOOP_BACKEND_SOFTWARE && backend != LOOP_BACKEND_ASIC_RLDP)
-		return false;
-	if (loop_enabled || loop_blocked_ports)
 		return false;
 	if (backend == LOOP_BACKEND_ASIC_RLDP && !loop_asic_available())
 		return false;
-	if (backend == LOOP_BACKEND_ASIC_RLDP && loop_recovery_s != 0)
-		return false;
 	if (loop_backend == backend)
 		return true;
+
+	if (loop_enabled && !loop_set_enabled(false))
+		return false;
+	if (loop_blocked_ports && !loop_clear_all())
+		return false;
 	if (backend == LOOP_BACKEND_ASIC_RLDP
 	    && (loop_reg_get(RTL837X_RLDP_STATUS)
 		|| (loop_reg_get(RTL837X_RLDP_CTRL)
 		    & BITU16(RLDP_ENABLE_BIT))))
 		return false;
 
+	if (loop_backend == LOOP_BACKEND_ASIC_RLDP) {
+		ctrl = loop_reg_get(RTL837X_RLDP_CTRL);
+		loop_reg_set(RTL837X_RLDP_CTRL,
+		    ctrl & ~((uint32_t)BITU16(RLPP_ENABLE_BIT)));
+	}
 	loop_reconfigure();
 	loop_backend = backend;
 	loop_fdb_trapped = false;
@@ -252,6 +265,8 @@ bool loop_set_backend(enum loop_backend backend) __banked
 	loop_last_rx_port = 0xff;
 	loop_asic_status = 0;
 	if (backend == LOOP_BACKEND_ASIC_RLDP) {
+		loop_recovery_s = 0;
+		loop_recovery_duration = 0;
 		loop_probe_ports = (uint16_t)loop_reg_get(
 		    RTL837X_RLDP_TX_PORT_MASK) & loop_asic_user_mask();
 		if (!loop_probe_ports) {
@@ -448,24 +463,14 @@ bool loop_clear_port(uint8_t port) __banked
 		bit = PORT_BIT(port);
 		if (!(loop_blocked_ports & bit))
 			return true;
-		if (port_to_sds_usage(port) == SDS_SFP)
-			return false;
 		loop_clear_before = loop_blocked_ports;
-		if (!phy_admin_set(port, false)) {
-			phy_admin_set(port, true);
-			return false;
-		}
-		delay(100);
+		REG_SET(RTL837X_RLDP_STATUS, bit);
 		loop_asic_poll();
-		if (loop_blocked_ports & bit) {
-			phy_admin_set(port, true);
+		if (loop_blocked_ports & bit)
 			return false;
-		}
-		if (loop_blocked_ports & ~loop_clear_before) {
-			phy_admin_set(port, true);
+		if (loop_blocked_ports & ~loop_clear_before)
 			return false;
-		}
-		return phy_admin_set(port, true);
+		return true;
 	}
 	bit = PORT_BIT(port);
 	if (!(loop_blocked_ports & bit))
