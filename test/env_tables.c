@@ -15,6 +15,7 @@
 #include "rtl837x_flash.h"
 #include "syslog.h"
 #include "dhcp.h"
+#include "rtl837x_loop.h"
 #include "rtl837x_phy.h"
 #include <test/support.h>
 #include "rtl837x_lacp.h"
@@ -89,6 +90,7 @@ bool     stp_enabled;
 bool lldp_enabled;
 uint16_t lldp_logical_port_status;
 bool loop_enabled;
+enum loop_backend loop_backend;
 uint16_t loop_probe_ports;
 uint16_t loop_blocked_ports;
 uint16_t loop_detect_count;

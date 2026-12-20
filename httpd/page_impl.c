@@ -687,6 +687,9 @@ void send_loop(void)
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
 	str_code_to_html("{" JSONQUOTE("on") ":");
 	bool_to_json(loop_enabled);
+	str_code_to_html("," JSONQUOTE("backend") ":\"");
+	str_code_to_html(loop_backend == LOOP_BACKEND_ASIC_RLDP ? "asic" : "software");
+	char_to_html('"');
 	str_code_to_html("," JSONQUOTE("count") ":");
 	itoa16_html(loop_detect_count);
 	str_code_to_html("," JSONQUOTE("lastTx") ":");

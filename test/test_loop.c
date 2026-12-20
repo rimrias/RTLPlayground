@@ -8,6 +8,7 @@
 #include "rtl837x_sfr.h"
 #include "rtl837x_stp.h"
 #include "rtl837x_trap.h"
+#include "hw_mock.h"
 #include "timer.h"
 #include "machine.h"
 #include "uip.h"
@@ -16,12 +17,12 @@
 
 uint8_t rx_headers[16];
 uint8_t uip_buf[UIP_CONF_BUFFER_ALLOC_SIZE];
-uint8_t sfr_data[4];
 struct uip_eth_addr uip_ethaddr = {{ 0x02, 0x11, 0x22, 0x33, 0x44, 0x55 }};
 struct machine_runtime machine_detected = { 1, 0 };
 volatile uint32_t ticks;
 uint16_t uip_len;
 uint16_t stp_loop_blocked;
+bool stp_enabled;
 
 static uint16_t links = 0x03ff;
 static uint16_t tx_count;
@@ -92,6 +93,7 @@ void tcpip_output(void)
 
 static void reset(void)
 {
+	hw_reset();
 	ticks = 0;
 	uip_len = 0;
 	links = 0x03ff;
@@ -106,7 +108,9 @@ static void reset(void)
 	fdb_updates = 0;
 	last_fdb_pmask = 0;
 	random_serial = 0;
+	stp_enabled = false;
 	loop_init();
+	loop_set_backend(LOOP_BACKEND_SOFTWARE);
 	loop_set_enabled(true);
 }
 
@@ -256,6 +260,55 @@ int main(void)
 	loop_tick();
 	CHECK(!tx_count && fdb_updates && last_fdb_pmask == PMASK_9,
 	      "disabled detection stops TX and restores multicast forwarding");
+
+	hw_reset();
+	ticks = 0;
+	stp_enabled = false;
+	loop_init();
+	CHECK(loop_backend == LOOP_BACKEND_ASIC_RLDP,
+	      "RTL8373 uses ASIC RLDP as the replacement backend");
+	CHECK(loop_probe_ports == PMASK_9 && !loop_enabled && !loop_blocked_ports,
+	      "ASIC initialization exposes all supported user ports");
+	CHECK(loop_set_port(4, true), "all-port hardware probing can be confirmed");
+	CHECK(!loop_set_port(4, false),
+	      "unsupported per-port disable is rejected instead of silently ignored");
+	stp_enabled = true;
+	CHECK(!loop_set_enabled(true), "ASIC RLDP and STP are mutually exclusive");
+	stp_enabled = false;
+	CHECK(loop_set_enabled(true), "ASIC RLDP enable succeeds after STP is disabled");
+	CHECK(hw_reg_get(RTL837X_RLDP_CTRL)
+	      == (BITU16(RLDP_ENABLE_BIT) | BITU16(RLPP_ENABLE_BIT)),
+	      "RLDP and RLPP control bits are enabled");
+	CHECK(hw_reg_get(RTL837X_RLDP_TIMER) == 0x07d007d0,
+	      "the ASIC receives a 2-second interval in both timer fields");
+	CHECK(hw_reg_get(RTL837X_RLDP_AUX) == RTL837X_RLDP_AUX_CFG,
+	      "the pure-firmware auxiliary loop field is reproduced");
+	CHECK(hw_reg_get(RTL837X_RLDP_ID_HI) == 0x02112233,
+	      "the first four switch MAC bytes are installed as the loop ID");
+	CHECK(hw_reg_get(RTL837X_RLDP_ID_LO) == 0x00004455,
+	      "the final two switch MAC bytes are installed without changing reserved bits");
+
+	hw_reg_set(RTL837X_RLDP_STATUS, PORT_BIT(3) | PORT_BIT(4));
+	ticks = SYS_TICK_HZ / 10;
+	loop_tick();
+	CHECK(loop_blocked_ports == (PORT_BIT(3) | PORT_BIT(4))
+	      && loop_detect_count == 2 && loop_last_rx_port == 4,
+	      "ASIC status transitions are counted once per newly blocked port");
+	ticks += SYS_TICK_HZ / 10;
+	loop_tick();
+	CHECK(loop_detect_count == 2, "a stable ASIC bitmap is not counted again");
+	hw_reg_set(RTL837X_RLDP_STATUS, 0);
+	ticks += SYS_TICK_HZ / 10;
+	loop_tick();
+	CHECK(!loop_blocked_ports, "link-driven ASIC status clearing is observed by polling");
+	CHECK(!loop_clear_port(4) && !loop_clear_all(),
+	      "phase-one ASIC clear commands fail explicitly");
+	CHECK(loop_set_enabled(false), "ASIC RLDP can be disabled");
+	CHECK(!(hw_reg_get(RTL837X_RLDP_CTRL) & BITU16(RLDP_ENABLE_BIT))
+	      && (hw_reg_get(RTL837X_RLDP_CTRL) & BITU16(RLPP_ENABLE_BIT)),
+	      "disable clears detection while retaining RLPP state");
+	CHECK(loop_set_backend(LOOP_BACKEND_SOFTWARE),
+	      "backend fallback succeeds after the ASIC state is inactive and clear");
 
 	printf("loop tests passed\n");
 	return 0;

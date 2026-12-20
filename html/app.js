@@ -2531,6 +2531,7 @@ var CONF_CMDS = [
     /^mtu\s+\d+\s+\d+$/,
     /^lldp\s+(on|off)$/,
     /^loopdetect\s+(on|off)$/,
+    /^loopdetect\s+backend\s+(software|asic)$/,
     /^loopdetect\s+[1-9]\s+(enable|disable)$/,
     /^bw\s+(in|out)\s+\d+\s+\S+$/,
     /^storm\s+\d+\s+(bcast|mcast|ucast|umcast)\s+(off|\d+\s+(pps|kbps))$/,
@@ -4679,8 +4680,9 @@ function loopLoad() {
         });
         updateStrip();
         $("loop_en").checked = s.on;
-        $("looplast").textContent = s.lastTx < 0 ? t("loop_none") :
-            t("loop_last") + ": " + s.lastTx + " \u2192 " + s.lastRx + " (" + s.count + ")";
+        $("looplast").textContent = s.lastRx < 0 ? t("loop_none") :
+            t("loop_last") + ": " + (s.lastTx < 0 ? s.lastRx : s.lastTx + " \u2192 " + s.lastRx) +
+                " (" + s.count + ")";
         var tb = $("looptable").tBodies[0];
         tb.innerHTML = "";
         byPort(s.ports).forEach(function(p) {
@@ -4702,6 +4704,7 @@ function loopLoad() {
                 }), h("i")
             ]);
             sw.firstChild.checked = p.probe;
+            sw.firstChild.disabled = s.backend === "asic";
             tr.insertCell().appendChild(sw);
             tr.insertCell().textContent = t(p.blocked ? "loop_blocked" : p.link ? "loop_normal" : "loop_down");
             var clear = h("button", {
@@ -4711,9 +4714,10 @@ function loopLoad() {
                     postCmd("loopdetect clear " + p.port).then(loopLoad).catch(function() {});
                 }
             });
-            clear.disabled = !p.blocked;
+            clear.disabled = s.backend === "asic" || !p.blocked;
             tr.insertCell().appendChild(clear);
         });
+        $("loopclearall").disabled = s.backend === "asic";
     });
 }
 
@@ -5289,6 +5293,7 @@ var CONF_OVERWRITE = [
     /^stp\s+(prio|hello|maxage|fwd|txhold|version|pathcost|bpdu)\b/,
     /^stp\s+(port\s+\d{1,2}|lag\s+[1-4])\s+(edge|cost|prio|guard|filter|p2p)\b/,
     /^igmp\b/, /^mtu\s+\d{1,2}\b/, /^storm\s+\d{1,2}\s+(bcast|mcast|ucast|umcast)\b/,
+    /^loopdetect\s+backend\b/,
     /^loopdetect\s+[1-9]\b/,
 ];
 var CONF_TOGGLE = [/^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|off)$/, /^(lldp)\s+(on|off)$/, /^(loopdetect)\s+(on|off)$/, /^(stp\s+(port\s+\d{1,2}|lag\s+[1-4]))\s+(on|off)$/];
@@ -5296,8 +5301,13 @@ var CONF_TOGGLE = [/^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|
 function mergeConf(base, texts) {
     var conf = base.slice();
     var seenLoop = {};
+    var seenLoopBackend = false;
     var normalized = [];
     for (var b = conf.length - 1; b >= 0; b--) {
+        if (/^loopdetect\s+backend\b/.test(conf[b])) {
+            if (seenLoopBackend) continue;
+            seenLoopBackend = true;
+        }
         var lm = conf[b].match(/^loopdetect(?: ([1-9]))? (?:on|off|enable|disable)$/);
         if (lm) {
             var lk = lm[1] || "global";

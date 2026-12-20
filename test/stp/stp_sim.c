@@ -9,6 +9,7 @@
 #include "machine.h"
 #include "uip.h"
 #include "rtl837x_regs.h"
+#include "rtl837x_loop.h"
 #include "rtl837x_stp.h"
 
 #define NPORTS 9 /* indices 0..8, front-panel 1..9 */
@@ -27,6 +28,8 @@ const struct machine machine = {
 struct machine_runtime machine_detected = { .isRTL8373 = 1 };
 uint8_t sfr_data[4];
 bool stp_enabled;
+bool loop_enabled;
+enum loop_backend loop_backend;
 uint16_t management_vlan;
 uint8_t cmd_buffer[CMD_BUF_SIZE];
 uint8_t cmd_words_len;

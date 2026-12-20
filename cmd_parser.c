@@ -1713,17 +1713,26 @@ static void parse_loop(void)
 	uint8_t port;
 
 	if (cmd_words_len == 2 && cmd_compare(1, "on")) {
-		loop_set_enabled(true);
+		if (!loop_set_enabled(true)) {
+			cmd_error("Loop detection could not be enabled; disable STP first\n");
+			return;
+		}
 		print_string("Loop detection enabled\n");
 		return;
 	}
 	if (cmd_words_len == 2 && cmd_compare(1, "off")) {
-		loop_set_enabled(false);
+		if (!loop_set_enabled(false)) {
+			cmd_error("Loop detection could not be disabled\n");
+			return;
+		}
 		print_string("Loop detection disabled; blocked ports stay blocked\n");
 		return;
 	}
 	if (cmd_words_len == 2 && cmd_compare(1, "clear")) {
-		loop_clear_all();
+		if (!loop_clear_all()) {
+			cmd_error("ASIC loop blocks cannot be cleared by command; use port Admin Disable\n");
+			return;
+		}
 		print_string("Loop blocks cleared\n");
 		return;
 	}
@@ -1731,27 +1740,52 @@ static void parse_loop(void)
 		if (!cmd_parse_port_separator(cmd_words_b[2]))
 			goto err;
 		port = atoi_results_u8;
-		loop_clear_port(port);
+		if (!loop_clear_port(port)) {
+			cmd_error("ASIC loop block cannot be cleared by command; use port Admin Disable\n");
+			return;
+		}
 		print_string("Loop block cleared on port ");
 		print_phys_port(port);
 		write_char('\n');
+		return;
+	}
+	if (cmd_words_len == 3 && cmd_compare(1, "backend")) {
+		enum loop_backend backend;
+
+		if (cmd_compare(2, "software"))
+			backend = LOOP_BACKEND_SOFTWARE;
+		else if (cmd_compare(2, "asic"))
+			backend = LOOP_BACKEND_ASIC_RLDP;
+		else
+			goto err;
+		if (!loop_set_backend(backend)) {
+			cmd_error("Loop backend cannot be changed while active or blocked\n");
+			return;
+		}
+		print_string("Loop backend set to ");
+		print_string(loop_backend == LOOP_BACKEND_ASIC_RLDP ? "asic\n" : "software\n");
 		return;
 	}
 	if (cmd_words_len != 3 || !cmd_parse_port_separator(cmd_words_b[1]))
 		goto err;
 
 	port = atoi_results_u8;
-	if (cmd_compare(2, "enable"))
-		loop_set_port(port, true);
-	else if (cmd_compare(2, "disable"))
-		loop_set_port(port, false);
-	else
+	if (cmd_compare(2, "enable")) {
+		if (!loop_set_port(port, true))
+			goto err;
+	} else if (cmd_compare(2, "disable")) {
+		if (!loop_set_port(port, false)) {
+			cmd_error("Per-port selection is not available with ASIC RLDP\n");
+			return;
+		}
+	} else
 		goto err;
 	return;
 
 err:
 	cmd_error("Usage:\n"
 		  "  loopdetect on|off\n"
+		  "  loopdetect backend software|asic\n"
 		  "  loopdetect <port> enable|disable\n"
 		  "  loopdetect clear [<port>]\n");
 }

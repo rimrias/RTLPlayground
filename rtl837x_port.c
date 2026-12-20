@@ -833,18 +833,6 @@ void port_eee_status_all(void) __banked
 }
 
 /*
- * Enable RLDP, Realtek's version of LLDP
- */
-void port_rldp_on(__xdata uint16_t p_ms)
-{
-	REG_WRITE(RTL8373_RLDP_TIMER, p_ms >> 8, p_ms, p_ms >> 8, p_ms);
-
-	REG_SET(RTL837X_RMA0_CONF, 0x00000000); // R4ecc
-	REG_SET(RTL837X_RMA_CONF, 0x00000000); // R4ecc
-}
-
-
-/*
  * Reads the member port bitmask of a Link Aggregation Group.
  * The groups have numbers 0-3; bit n is set when logical port n is a member.
  * The bitmask reflects what the hardware holds, so it covers groups set up

@@ -19,6 +19,7 @@ extern __xdata struct uip_eth_addr uip_ethaddr;
 extern __xdata struct machine_runtime machine_detected;
 
 #define LOOP_MIN_PAYLOAD	46
+#define LOOP_ASIC_POLL_TICKS	(SYS_TICK_HZ / 10)
 
 struct loop_payload {
 	uint8_t magic[4];
@@ -41,6 +42,7 @@ struct loop_packet {
 
 static __xdata struct timer loop_timer;
 __xdata bool loop_enabled;
+__xdata enum loop_backend loop_backend;
 static __xdata bool loop_fdb_trapped;
 __xdata uint16_t loop_probe_ports;
 __xdata uint16_t loop_blocked_ports;
@@ -48,6 +50,7 @@ __xdata uint16_t loop_detect_count;
 __xdata uint8_t loop_last_tx_port;
 __xdata uint8_t loop_last_rx_port;
 static __xdata uint8_t loop_token[LOOP_TOKEN_LENGTH];
+static __xdata uint16_t loop_asic_status;
 
 static bool loop_port_valid(uint8_t port) __reentrant
 {
@@ -63,6 +66,41 @@ static bool loop_destination(const __xdata uint8_t *mac) __reentrant
 {
 	return mac[0] == 0x01 && mac[1] == 0x80 && mac[2] == 0xc2
 	    && mac[3] == 0x00 && mac[4] == 0x00 && mac[5] == LOOP_MAC_LAST;
+}
+
+static uint32_t loop_reg_get(uint16_t reg) __reentrant
+{
+	reg_read(reg);
+	return ((uint32_t)SFR_DATA_24 << 24)
+	    | ((uint32_t)SFR_DATA_16 << 16)
+	    | ((uint32_t)SFR_DATA_8 << 8)
+	    | SFR_DATA_0;
+}
+
+static void loop_reg_set(uint16_t reg, uint32_t value) __reentrant
+{
+	REG_SET(reg, value);
+}
+
+static uint16_t loop_asic_poll(void) __reentrant
+{
+	uint16_t status = (uint16_t)loop_reg_get(RTL837X_RLDP_STATUS);
+	uint16_t added = status & ~loop_asic_status;
+
+	loop_blocked_ports = status;
+	for (uint8_t port = MACHINE_MIN_PORT; port <= MACHINE_MAX_PORT; port++) {
+		if (!(added & PORT_BIT(port)))
+			continue;
+		loop_detect_count++;
+		loop_last_rx_port = port;
+	}
+	loop_asic_status = status;
+	return status;
+}
+
+static uint16_t loop_asic_user_mask(void) __reentrant
+{
+	return machine_detected.isRTL8373 ? PMASK_9 : PMASK_6;
 }
 
 static void loop_new_token(void) __reentrant
@@ -89,8 +127,10 @@ static void loop_fdb_update(uint16_t pmask) __reentrant
 
 void loop_reconfigure(void) __banked
 {
-	uint16_t user_mask = machine_detected.isRTL8373 ? PMASK_9 : PMASK_6;
+	uint16_t user_mask = loop_asic_user_mask();
 
+	if (loop_backend == LOOP_BACKEND_ASIC_RLDP)
+		return;
 	if (!loop_enabled && !loop_fdb_trapped)
 		return;
 	loop_fdb_update(loop_enabled ? (PMASK_CPU | user_mask) : user_mask);
@@ -132,31 +172,131 @@ static void loop_build_frame(uint8_t port) __reentrant
 
 void loop_init(void) __banked
 {
-	loop_enabled = false;
 	loop_fdb_trapped = false;
 	loop_blocked_ports = 0;
 	stp_loop_blocked = 0;
-	loop_probe_ports = machine_detected.isRTL8373 ? PMASK_9 : PMASK_6;
+	loop_probe_ports = loop_asic_user_mask();
 	loop_detect_count = 0;
 	loop_last_tx_port = 0xff;
 	loop_last_rx_port = 0xff;
+	loop_backend = machine_detected.isRTL8373
+	    ? LOOP_BACKEND_ASIC_RLDP : LOOP_BACKEND_SOFTWARE;
+	loop_asic_status = 0;
+	loop_enabled = loop_backend == LOOP_BACKEND_ASIC_RLDP
+	    && !!(loop_reg_get(RTL837X_RLDP_CTRL) & BITU16(RLDP_ENABLE_BIT));
+	if (loop_backend == LOOP_BACKEND_ASIC_RLDP) {
+		loop_asic_status = (uint16_t)loop_reg_get(RTL837X_RLDP_STATUS);
+		loop_blocked_ports = loop_asic_status;
+		timer_set(&loop_timer, LOOP_ASIC_POLL_TICKS);
+		return;
+	}
 	loop_new_token();
 	timer_set(&loop_timer, LOOP_INTERVAL_TICKS);
 }
 
-void loop_set_enabled(bool enabled) __banked
+bool loop_asic_available(void) __banked
 {
+	return machine_detected.isRTL8373;
+}
+
+bool loop_set_backend(enum loop_backend backend) __banked
+{
+	if (backend != LOOP_BACKEND_SOFTWARE && backend != LOOP_BACKEND_ASIC_RLDP)
+		return false;
+	if (loop_enabled || loop_blocked_ports)
+		return false;
+	if (backend == LOOP_BACKEND_ASIC_RLDP && !loop_asic_available())
+		return false;
+	if (loop_backend == backend)
+		return true;
+	if (backend == LOOP_BACKEND_ASIC_RLDP
+	    && (loop_reg_get(RTL837X_RLDP_STATUS)
+		|| (loop_reg_get(RTL837X_RLDP_CTRL)
+		    & BITU16(RLDP_ENABLE_BIT))))
+		return false;
+
+	loop_reconfigure();
+	loop_backend = backend;
+	loop_fdb_trapped = false;
+	loop_probe_ports = loop_asic_user_mask();
+	loop_last_tx_port = 0xff;
+	loop_last_rx_port = 0xff;
+	loop_asic_status = 0;
+	if (backend == LOOP_BACKEND_ASIC_RLDP) {
+		loop_enabled = false;
+		loop_blocked_ports = 0;
+		timer_set(&loop_timer, LOOP_ASIC_POLL_TICKS);
+	} else {
+		loop_enabled = false;
+		loop_new_token();
+		timer_set(&loop_timer, LOOP_INTERVAL_TICKS);
+	}
+	return true;
+}
+
+bool loop_set_enabled(bool enabled) __banked
+{
+	uint32_t ctrl;
+	uint32_t id_hi;
+	uint32_t id_lo;
+
+	if (loop_backend == LOOP_BACKEND_ASIC_RLDP) {
+		if (!loop_asic_available() || (enabled && stp_enabled))
+			return false;
+		ctrl = loop_reg_get(RTL837X_RLDP_CTRL);
+		if (enabled) {
+			id_hi = ((uint32_t)uip_ethaddr.addr[0] << 24)
+			    | ((uint32_t)uip_ethaddr.addr[1] << 16)
+			    | ((uint32_t)uip_ethaddr.addr[2] << 8)
+			    | uip_ethaddr.addr[3];
+			loop_reg_set(RTL837X_RLDP_ID_HI, id_hi);
+			id_lo = loop_reg_get(RTL837X_RLDP_ID_LO);
+			id_lo = (id_lo & 0xffff0000UL)
+			    | ((uint32_t)uip_ethaddr.addr[4] << 8)
+			    | uip_ethaddr.addr[5];
+			loop_reg_set(RTL837X_RLDP_ID_LO, id_lo);
+			loop_reg_set(RTL837X_RLDP_TIMER,
+			    ((uint32_t)RTL837X_RLDP_INTERVAL_MS << 16)
+			    | RTL837X_RLDP_INTERVAL_MS);
+			loop_reg_set(RTL837X_RLDP_AUX, RTL837X_RLDP_AUX_CFG);
+			if (loop_reg_get(RTL837X_RLDP_ID_HI) != id_hi
+			    || loop_reg_get(RTL837X_RLDP_ID_LO) != id_lo
+			    || loop_reg_get(RTL837X_RLDP_TIMER)
+				!= (((uint32_t)RTL837X_RLDP_INTERVAL_MS << 16)
+				    | RTL837X_RLDP_INTERVAL_MS)
+			    || loop_reg_get(RTL837X_RLDP_AUX)
+				!= RTL837X_RLDP_AUX_CFG)
+				return false;
+			loop_reg_set(RTL837X_RLDP_CTRL,
+			    ctrl | BITU16(RLPP_ENABLE_BIT));
+			ctrl = loop_reg_get(RTL837X_RLDP_CTRL);
+			loop_reg_set(RTL837X_RLDP_CTRL,
+			    ctrl | BITU16(RLDP_ENABLE_BIT));
+		} else {
+			loop_reg_set(RTL837X_RLDP_CTRL,
+			    ctrl & ~((uint32_t)BITU16(RLDP_ENABLE_BIT)));
+		}
+		loop_enabled = !!(loop_reg_get(RTL837X_RLDP_CTRL)
+		    & BITU16(RLDP_ENABLE_BIT));
+		loop_asic_poll();
+		timer_restart(&loop_timer);
+		return loop_enabled == enabled;
+	}
+
 	if (enabled && !loop_enabled)
 		loop_new_token();
 	loop_enabled = enabled;
 	loop_reconfigure();
 	timer_restart(&loop_timer);
+	return true;
 }
 
 bool loop_set_port(uint8_t port, bool enabled) __banked
 {
 	if (!loop_port_valid(port))
 		return false;
+	if (loop_backend == LOOP_BACKEND_ASIC_RLDP)
+		return enabled && loop_probe_ports == loop_asic_user_mask();
 	if (enabled)
 		loop_probe_ports |= PORT_BIT(port);
 	else
@@ -169,9 +309,15 @@ void loop_tick(void) __banked
 	uint16_t links;
 	uint16_t eligible;
 
-	if (!loop_enabled || !timer_expired(&loop_timer))
+	if (!timer_expired(&loop_timer))
 		return;
 	timer_reset(&loop_timer);
+	if (loop_backend == LOOP_BACKEND_ASIC_RLDP) {
+		loop_asic_poll();
+		return;
+	}
+	if (!loop_enabled)
+		return;
 	loop_new_token();
 
 	links = port_link_mask();
@@ -190,6 +336,8 @@ bool loop_clear_port(uint8_t port) __banked
 
 	if (!loop_port_valid(port))
 		return false;
+	if (loop_backend == LOOP_BACKEND_ASIC_RLDP)
+		return false;
 	bit = PORT_BIT(port);
 	if (!(loop_blocked_ports & bit))
 		return true;
@@ -199,14 +347,17 @@ bool loop_clear_port(uint8_t port) __banked
 	return true;
 }
 
-void loop_clear_all(void) __banked
+bool loop_clear_all(void) __banked
 {
 	uint16_t blocked = loop_blocked_ports;
 
+	if (loop_backend == LOOP_BACKEND_ASIC_RLDP)
+		return false;
 	for (uint8_t port = MACHINE_MIN_PORT; port <= MACHINE_MAX_PORT; port++) {
 		if (blocked & PORT_BIT(port))
-			loop_clear_port(port);
+			(void)loop_clear_port(port);
 	}
+	return true;
 }
 
 bool loop_in(void) __banked
@@ -216,6 +367,8 @@ bool loop_in(void) __banked
 	uint8_t rx_port;
 	uint16_t frame_len = uip_len;
 
+	if (loop_backend == LOOP_BACKEND_ASIC_RLDP)
+		return false;
 	if (!loop_enabled || uip_len < TRAP_RX_HDR_SIZE + 2)
 		return false;
 	body = TRAP_RX_BODY();
