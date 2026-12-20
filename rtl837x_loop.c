@@ -1,5 +1,5 @@
-#pragma codeseg BANK3
-#pragma constseg BANK3
+#pragma codeseg BANK4
+#pragma constseg BANK4
 
 #include "rtl837x_common.h"
 #include "rtl837x_loop.h"
