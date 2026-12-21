@@ -486,6 +486,10 @@ void parse_mac_cmd(void)
 		print_string("MAC unchanged\n");
 		return;
 	}
+	if (!loop_set_mac(mac_parse_result)) {
+		cmd_error("MAC could not be programmed into ASIC loop registers\n");
+		return;
+	}
 
 	// Swap the static management entry over to the new address: remove the
 	// old one (still in uip_ethaddr) before overwriting it.

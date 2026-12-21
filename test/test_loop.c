@@ -320,6 +320,16 @@ int main(void)
 	      "the first four switch MAC bytes are installed as the loop ID");
 	CHECK(hw_reg_get(RTL837X_RLDP_ID_LO) == 0x00004455,
 	      "the final two switch MAC bytes are installed without changing reserved bits");
+	{
+		const uint8_t changed_mac[MAC_ADDR_LEN] = {
+			0x1c, 0x2a, 0xa3, 0x1a, 0x78, 0xe2
+		};
+
+		CHECK(loop_set_mac(changed_mac)
+		      && hw_reg_get(RTL837X_RLDP_ID_HI) == 0x1c2aa31a
+		      && hw_reg_get(RTL837X_RLDP_ID_LO) == 0x000078e2,
+		      "runtime MAC changes refresh the ASIC RLDP identifier");
+	}
 
 	hw_reg_set(RTL837X_RLDP_STATUS, PORT_BIT(3) | PORT_BIT(4));
 	ticks = SYS_TICK_HZ / 10;

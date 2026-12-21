@@ -96,6 +96,25 @@ static void loop_reg_set(uint16_t reg, uint32_t value) __reentrant
 	REG_SET(reg, value);
 }
 
+static bool loop_asic_set_id(const __xdata uint8_t *mac) __reentrant
+{
+	static __xdata uint32_t id_hi;
+	static __xdata uint32_t id_lo;
+
+	id_hi = ((uint32_t)mac[0] << 24)
+	    | ((uint32_t)mac[1] << 16)
+	    | ((uint32_t)mac[2] << 8)
+	    | mac[3];
+	loop_reg_set(RTL837X_RLDP_ID_HI, id_hi);
+	id_lo = loop_reg_get(RTL837X_RLDP_ID_LO);
+	id_lo = (id_lo & 0xffff0000UL)
+	    | ((uint32_t)mac[4] << 8)
+	    | mac[5];
+	loop_reg_set(RTL837X_RLDP_ID_LO, id_lo);
+	return loop_reg_get(RTL837X_RLDP_ID_HI) == id_hi
+	    && loop_reg_get(RTL837X_RLDP_ID_LO) == id_lo;
+}
+
 static uint16_t loop_asic_poll(void) __reentrant
 {
 	uint16_t status = (uint16_t)loop_reg_get(RTL837X_RLDP_STATUS);
@@ -297,24 +316,14 @@ bool loop_set_backend(enum loop_backend backend) __banked
 bool loop_set_enabled(bool enabled) __banked __reentrant
 {
 	static __xdata uint32_t ctrl;
-	static __xdata uint32_t id_hi;
-	static __xdata uint32_t id_lo;
 
 	if (loop_backend == LOOP_BACKEND_ASIC_RLDP) {
 		if (!loop_asic_available() || (enabled && stp_enabled))
 			return false;
 		ctrl = loop_reg_get(RTL837X_RLDP_CTRL);
 		if (enabled) {
-			id_hi = ((uint32_t)uip_ethaddr.addr[0] << 24)
-			    | ((uint32_t)uip_ethaddr.addr[1] << 16)
-			    | ((uint32_t)uip_ethaddr.addr[2] << 8)
-			    | uip_ethaddr.addr[3];
-			loop_reg_set(RTL837X_RLDP_ID_HI, id_hi);
-			id_lo = loop_reg_get(RTL837X_RLDP_ID_LO);
-			id_lo = (id_lo & 0xffff0000UL)
-			    | ((uint32_t)uip_ethaddr.addr[4] << 8)
-			    | uip_ethaddr.addr[5];
-			loop_reg_set(RTL837X_RLDP_ID_LO, id_lo);
+			if (!loop_asic_set_id(uip_ethaddr.addr))
+				return false;
 			loop_reg_set(RTL837X_RLDP_TIMER,
 			    (loop_interval_ms() << 16) | loop_interval_ms());
 			loop_reg_set(RTL837X_RLDP_AUX, RTL837X_RLDP_AUX_CFG);
@@ -322,9 +331,7 @@ bool loop_set_enabled(bool enabled) __banked __reentrant
 			    (loop_reg_get(RTL837X_RLDP_TX_PORT_MASK)
 				& ~((uint32_t)loop_asic_user_mask()))
 			    | loop_probe_ports);
-			if (loop_reg_get(RTL837X_RLDP_ID_HI) != id_hi
-			    || loop_reg_get(RTL837X_RLDP_ID_LO) != id_lo
-			    || loop_reg_get(RTL837X_RLDP_TIMER)
+			if (loop_reg_get(RTL837X_RLDP_TIMER)
 				!= ((loop_interval_ms() << 16) | loop_interval_ms())
 			    || loop_reg_get(RTL837X_RLDP_AUX)
 				!= RTL837X_RLDP_AUX_CFG
@@ -379,6 +386,12 @@ bool loop_set_interval(uint16_t seconds) __banked __reentrant
 	loop_software_remaining_s = seconds;
 	timer_restart(&loop_second_timer);
 	return true;
+}
+
+bool loop_set_mac(const __xdata uint8_t *mac) __banked
+{
+	return loop_backend != LOOP_BACKEND_ASIC_RLDP
+	    || loop_asic_set_id(mac);
 }
 
 bool loop_set_port(uint8_t port, bool enabled) __banked __reentrant

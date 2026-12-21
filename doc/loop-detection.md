@@ -1,76 +1,173 @@
 # Loop detection
 
-On RTL837x, loop detection uses the ASIC RLDP/RLPP engine by default. The ASIC
-periodically transmits and detects its Realtek loop probe and updates the
-hardware blocked-port bitmap. A software backend remains available for
-fallback and for RTL836x builds.
+RTLPlayground supports two loop-detection backends:
 
-The Software backend uses:
+- **ASIC RLDP/RLPP**: the default on RTL8372/RTL8373.
+- **Software**: the existing CPU-generated private probe implementation and the
+  fallback for platforms where ASIC RLDP is unavailable.
 
-- destination `01:80:c2:00:00:0f`
-- CPU tag `0x8899` only while crossing the CPU port
-- wire EtherType `0x9000`
-- a compact payload containing a magic value, version, logical transmit port,
-  the switch MAC address, and a rotating random token
-- a configurable transmit interval (default 2 seconds)
-- CPU plus user-port L2 multicast entries while detection is enabled
+Detection starts disabled after boot unless startup configuration replays
+`loopdetect on`. On the ASIC backend, `loop_init()` also reads the current
+hardware control/status registers and mirrors any existing blocked-port bitmap
+into the firmware state.
 
-Detection starts disabled after boot unless `loopdetect on` is replayed from
-the startup configuration. The backend can be persisted explicitly:
+## ASIC RLDP/RLPP backend
+
+The ASIC backend delegates probe generation, detection, and the native RLPP
+action to the switchcore. It uses these registers:
+
+| Register | Use |
+| --- | --- |
+| `0x106c` | RLDP/RLPP control; bit 0 enables RLDP and bit 5 enables RLPP |
+| `0x1070` | auxiliary fields, currently programmed as `0x00000404` |
+| `0x1074` | duplicated 16-bit interval fields in milliseconds |
+| `0x1078` | per-port transmit mask, one bit per logical port |
+| `0x1084` / `0x1088` | 48-bit RLDP identifier/magic derived from the switch MAC |
+| `0x1090` | read-only looped/blocked-port bitmap |
+
+Enabling ASIC detection performs readback checks for the identifier, interval,
+auxiliary fields, and transmit mask. The result is considered enabled only when
+both RLDP bit 0 and RLPP bit 5 read back set.
+
+The configured switch MAC is packed as follows:
+
+```text
+MAC       = aa:bb:cc:dd:ee:ff
+0x1084    = 0xaabbccdd
+0x1088 lo = 0xeeff
+```
+
+The upper 16 bits of `0x1088` are preserved. A runtime `mac <address>` command
+also programs and readbacks the ASIC identifier before accepting the new switch
+MAC, so an already-running ASIC backend does not retain the old MAC. These
+registers define the 48-bit RLDP identifier/magic; they do not set the Ethernet
+source MAC visible in the ASIC-generated frame.
+
+The firmware polls read-only `0x1090` every 100 ms. A newly set port bit:
+
+- increments the detection counter;
+- becomes the `lastRx` port;
+- flushes the learned L2 entries for that port;
+- applies the separate firmware loop-block state in `0x5310`.
+
+Mirroring the ASIC status into the existing loop-block state prevents the Web
+status from showing a loop while forwarding remains available. A cleared
+`0x1090` bit removes the corresponding loop block.
+
+The ASIC transmit mask is controlled by:
+
+```text
+loopdetect <port> enable
+loopdetect <port> disable
+```
+
+These commands perform a read-modify-write at `0x1078` and verify the target bit.
+`0x4E1C` is not used for RLDP; it is the VLAN PVID register.
+
+### ASIC clear
+
+`0x1090` is read-only. The firmware never writes it to clear a port.
+
+For a blocked copper port, clear performs this sequence:
+
+1. Confirm that the PHY is administratively enabled.
+2. Set only the PHY Admin Disable bit in MMD31 register `0xa610`.
+3. Wait 100 system ticks (500 ms at the current 200 Hz tick rate).
+4. Read `0x1090` again.
+5. Restore the PHY Admin state.
+6. Return success only if the target port bit is clear.
+
+If the target port is already administratively disabled, the command fails
+without re-enabling it. SFP ports also fail because this clear path requires a
+copper PHY Admin toggle.
+
+The ASIC re-evaluates a loop on link-down. Therefore clear is loop-group
+semantics: clearing one port may clear other ports in the same physical loop.
+If detection is still enabled and the cable loop remains present, the ASIC can
+detect and block the port again on a later probe.
+
+The `clear` command never reports success from a local state change alone. It
+requires the read-only hardware bitmap to change.
+
+## Software backend
+
+The Software backend periodically sends a private 60-byte probe from each
+enabled, linked, unblocked user port.
+
+It uses:
+
+- destination `01:80:c2:00:00:0f`;
+- CPU tag `0x8899` only while crossing the CPU port;
+- wire EtherType `0x9000`;
+- payload magic `RTLP`, protocol version 2, logical transmit port, switch MAC,
+  and a 32-bit token.
+
+The token is generated when detection is enabled and renewed before every
+transmit interval. Received probes are consumed and accepted only if the
+destination, EtherType, magic, version, source MAC, payload switch identity,
+token, transmit port, and frame length are valid.
+
+The Software backend blocks the receive port, flushes its L2 entries, and
+applies the same loop-block state used by the ASIC backend. Manual clear removes
+that state immediately.
+
+While Software detection is enabled, the L2 multicast entry is configured to
+retain normal user-port forwarding and also trap a copy to the CPU.
+
+## Backend switching
+
+The backend is selected with:
 
 ```text
 loopdetect backend asic
 loopdetect backend software
 ```
 
-The ASIC backend stores per-port probe selection in RLDP TX port mask register
-`0x1078`. Individual enable and disable commands use read-modify-write with a
-readback check. `0x4E1C` remains the unrelated VLAN PVID register and is never
-used for RLDP port selection.
+Switching:
 
-A frame is accepted only when its destination, protocol type, source address,
-payload switch identity, frame length, and random token all match. Version 2
-adds a 32-bit token generated by the hardware random source for each enable
-cycle and renewed for every transmit interval. This prevents fixed-format
-packets from triggering a block and limits replay to the current interval.
+- preserves the previous enabled/disabled state;
+- preserves the complete logical probe-port mask, including an all-zero mask;
+- stops and clears the old backend before changing to the new one;
+- restores the new backend's enabled state after successful setup;
+- clears RLPP bit 5 with readback when leaving the ASIC backend;
+- rejects a switch to ASIC if the current interval exceeds 65 seconds.
 
-In the Software backend, the FDB entry keeps user-port forwarding enabled while
-it sends a copy to the CPU. In the ASIC backend no software FDB trap or CPU probe
-is used.
+A switch fails if blocked status cannot be cleared or a required ASIC register
+does not read back as requested.
 
-## Clearing a block
+## Time interval
 
-Loop-detected blocking is intentionally manual. Disabling detection does not
-restore ports already blocked by RLPP. `0x1090` is read-only and is never written
-by the clear command. For a copper port, clear temporarily sets the PHY Admin
-Disable bit, causes the ASIC to re-evaluate the loop condition after link-down,
-then restores Admin Enable. The command succeeds only if `0x1090` no longer
-contains the target port bit. This is a loop-group clear: other ports belonging
-to the same physical loop may clear at the same time.
+The interval is configured in seconds:
 
-ASIC RLDP/RLPP and STP cannot be enabled at the same time. If either is active,
-the other command fails explicitly instead of making the two blocking engines
-compete for port forwarding state. The ASIC detector mirrors every `0x1090`
-blocked transition into the separate loop-blocking STP state, so an ASIC loop
-status also guarantees forwarding is stopped.
+```text
+loopdetect interval <seconds>
+```
 
-The Web backend selector automatically stops and clears the old backend before
-switching, then restores the previous enabled state on the new backend. A
-backend change fails if the old blocked bitmap cannot be cleared or the new
-backend does not pass its control-register readback checks.
+- ASIC backend: 1-65 seconds.
+- Software backend: 1-32767 seconds.
 
-The Web UI displays loop-blocked ports in the header port strip using a red
-border and `Blocked` state, and it refreshes that state from the loop status
-endpoint.
+The ASIC upper limit comes from the two 16-bit `0x1074` fields, each written in
+milliseconds. A Software interval is rejected when attempting to switch to ASIC
+until it is reduced to 65 seconds or less.
 
-## Web and API
+Automatic Recovery Time is not implemented. A blocked port remains blocked
+until a successful clear, physical link-down, Admin Disable, or another
+hardware loop-state change. It is not reopened by a timer.
 
-The authenticated `/loop.json` endpoint reports the active backend, whether
-detection is enabled, configured probe ports, blocked ports, link state, and the
-last detected port pair. ASIC detection has no externally observable transmit
-port, so `lastTx` is `-1`.
+## STP interaction
 
-Configuration and block clearing use the existing authenticated `/cmd` endpoint:
+ASIC RLDP/RLPP and STP cannot be enabled at the same time:
+
+- enabling ASIC RLDP while STP is enabled fails;
+- enabling STP while ASIC RLDP is enabled fails.
+
+The firmware loop-block state remains separate from the STP protocol instance.
+The ASIC backend mirrors hardware loop status into that state even while STP is
+off, ensuring that a detected loop actually stops forwarding.
+
+## CLI, configuration, and Web API
+
+Supported commands:
 
 ```text
 loopdetect on
@@ -84,8 +181,8 @@ loopdetect clear
 loopdetect clear <port>
 ```
 
-`<port>` is the physical/front-panel port number. The firmware converts it to
-the switch's logical port number internally, including 10G SFP ports.
+`<port>` is converted from the physical/front-panel port number to the logical
+switch port.
 
 The following commands are startup-config commands:
 
@@ -99,22 +196,24 @@ loopdetect <port> enable
 loopdetect <port> disable
 ```
 
-The clear commands are runtime-only. Under ASIC they use PHY Admin
-Disable/re-enable followed by read-only `0x1090` readback. They return an error
-if the target bit did not clear or the port cannot be controlled through the
-PHY:
+`clear` is runtime-only and is excluded from command history.
 
-```text
-loopdetect clear
-loopdetect clear <port>
-```
+When the Web UI writes configuration, it retains:
 
-When the Web UI writes the current command log to flash, it retains only the
-latest global `on`/`off` command and the latest `enable`/`disable` command per
-port. Existing duplicate `loopdetect` lines are normalized in the same way when
-the configuration is saved. Only the latest backend selection is retained.
+- the latest `on` or `off`;
+- the latest backend selection;
+- the latest interval;
+- the latest enable/disable value for each port.
 
-Time Interval is 1-65 seconds for ASIC RLDP because each `0x1074` field is
-16-bit milliseconds, and 1-32767 seconds for the Software backend. Automatic
-Recovery Time is intentionally not provided: blocked ports remain blocked until
-the clear command, a link-down event, or Admin Disable.
+The authenticated `/loop.json` endpoint contains:
+
+- `on`;
+- `backend` (`asic` or `software`);
+- `interval`;
+- backend-specific `intervalMax`;
+- detection `count`;
+- `lastTx` and `lastRx`;
+- per-port `probe`, `blocked`, and `link` state.
+
+For ASIC detection, the internal transmit port is not exposed, so `lastTx` is
+`-1`. `lastRx` is the most recently observed newly blocked logical port.
