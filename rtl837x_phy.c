@@ -458,6 +458,12 @@ bool phy_admin_set(uint8_t port, bool enabled) __banked
 	return !!(SFR_DATA_U16 & 0x0800) == !enabled;
 }
 
+bool phy_admin_get(uint8_t port) __banked
+{
+	phy_read(port, PHY_MMD31, 0xa610);
+	return !(SFR_DATA_U16 & 0x0800);
+}
+
 void phy_set_duplex(void) __banked
 {
 	uint16_t v;

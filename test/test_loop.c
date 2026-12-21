@@ -36,6 +36,7 @@ static uint16_t last_fdb_pmask;
 static uint32_t random_serial;
 static uint8_t random_token[LOOP_TOKEN_LENGTH];
 static uint16_t phy_admin_calls;
+static bool phy_admin_enabled;
 
 uint16_t port_link_mask(void) { return links; }
 enum sds_type port_to_sds_usage(uint8_t port) { (void)port; return SDS_EPHY; }
@@ -43,10 +44,12 @@ bool phy_admin_set(uint8_t port, bool enabled)
 {
 	(void)port;
 	phy_admin_calls++;
+	phy_admin_enabled = enabled;
 	if (!enabled)
 		hw_reg_set(RTL837X_RLDP_STATUS, 0);
 	return true;
 }
+bool phy_admin_get(uint8_t port) { (void)port; return phy_admin_enabled; }
 void delay(uint16_t ms) { (void)ms; }
 void port_l2_forget_port(uint8_t port) { flush_calls++; (void)port; }
 void print_phys_port(uint8_t port) { (void)port; }
@@ -120,6 +123,7 @@ static void reset(void)
 	last_fdb_pmask = 0;
 	random_serial = 0;
 	phy_admin_calls = 0;
+	phy_admin_enabled = true;
 	stp_enabled = false;
 	loop_init();
 	loop_set_backend(LOOP_BACKEND_SOFTWARE);
@@ -331,6 +335,12 @@ int main(void)
 	CHECK(loop_detect_count == 2, "a stable ASIC bitmap is not counted again");
 	CHECK(loop_clear_port(4) && !loop_blocked_ports && phy_admin_calls == 2,
 	      "ASIC clear uses a link bounce and read-only 0x1090 readback");
+	phy_admin_enabled = false;
+	hw_reg_set(RTL837X_RLDP_STATUS, PORT_BIT(4));
+	loop_tick();
+	CHECK(!loop_clear_port(4) && phy_admin_enabled == false && phy_admin_calls == 2,
+	      "ASIC clear does not enable an administratively disabled port");
+	phy_admin_enabled = true;
 	hw_reg_set(RTL837X_RLDP_STATUS, 0);
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
@@ -353,6 +363,17 @@ int main(void)
 	      && loop_backend == LOOP_BACKEND_SOFTWARE && loop_enabled
 	      && !loop_blocked_ports,
 	      "backend switch preserves the enabled state on the new backend");
+	loop_set_enabled(false);
+	loop_set_port(4, false);
+	CHECK(loop_set_backend(LOOP_BACKEND_ASIC_RLDP)
+	      && !(loop_probe_ports & PORT_BIT(4))
+	      && !(hw_reg_get(RTL837X_RLDP_TX_PORT_MASK) & PORT_BIT(4)),
+	      "backend switch preserves explicit per-port probe masks");
+	loop_set_backend(LOOP_BACKEND_SOFTWARE);
+	CHECK(loop_set_interval(66), "Software interval accepts 66 seconds");
+	CHECK(!loop_set_backend(LOOP_BACKEND_ASIC_RLDP)
+	      && loop_backend == LOOP_BACKEND_SOFTWARE,
+	      "backend switch rejects an interval outside the ASIC field range");
 
 	machine_detected.isRTL8373 = 0;
 	hw_reset();

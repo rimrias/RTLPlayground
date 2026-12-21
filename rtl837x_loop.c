@@ -58,6 +58,7 @@ static __xdata uint16_t loop_asic_status;
 static __xdata uint16_t loop_software_remaining_s;
 static __xdata uint32_t loop_port_mask_work;
 static __xdata uint16_t loop_clear_before;
+static __xdata bool loop_clear_admin_enabled;
 __xdata uint16_t loop_interval_s;
 
 static uint32_t loop_interval_ms(void) __reentrant
@@ -231,6 +232,7 @@ bool loop_set_backend(enum loop_backend backend) __banked
 {
 	static __xdata uint32_t ctrl;
 	static __xdata bool was_enabled;
+	static __xdata uint16_t saved_probe_ports;
 
 	if (backend != LOOP_BACKEND_SOFTWARE && backend != LOOP_BACKEND_ASIC_RLDP)
 		return false;
@@ -239,7 +241,11 @@ bool loop_set_backend(enum loop_backend backend) __banked
 	if (loop_backend == backend)
 		return true;
 	was_enabled = loop_enabled;
+	saved_probe_ports = loop_probe_ports;
 	if (backend == LOOP_BACKEND_ASIC_RLDP && was_enabled && stp_enabled)
+		return false;
+	if (backend == LOOP_BACKEND_ASIC_RLDP
+	    && loop_interval_s > LOOP_MAX_ASIC_INTERVAL_S)
 		return false;
 
 	if (loop_enabled && !loop_set_enabled(false))
@@ -259,21 +265,23 @@ bool loop_set_backend(enum loop_backend backend) __banked
 		if (loop_reg_get(RTL837X_RLDP_CTRL) & BITU16(RLPP_ENABLE_BIT))
 			return false;
 	}
+	if (backend == LOOP_BACKEND_ASIC_RLDP) {
+		loop_reg_set(RTL837X_RLDP_TX_PORT_MASK,
+		    (loop_reg_get(RTL837X_RLDP_TX_PORT_MASK)
+			& ~((uint32_t)loop_asic_user_mask()))
+		    | saved_probe_ports);
+		if ((loop_reg_get(RTL837X_RLDP_TX_PORT_MASK)
+		    & loop_asic_user_mask()) != saved_probe_ports)
+			return false;
+	}
 	loop_reconfigure();
 	loop_backend = backend;
 	loop_fdb_trapped = false;
-	loop_probe_ports = loop_asic_user_mask();
+	loop_probe_ports = saved_probe_ports & loop_asic_user_mask();
 	loop_last_tx_port = 0xff;
 	loop_last_rx_port = 0xff;
 	loop_asic_status = 0;
 	if (backend == LOOP_BACKEND_ASIC_RLDP) {
-		loop_probe_ports = (uint16_t)loop_reg_get(
-		    RTL837X_RLDP_TX_PORT_MASK) & loop_asic_user_mask();
-		if (!loop_probe_ports) {
-			loop_probe_ports = loop_asic_user_mask();
-			loop_reg_set(RTL837X_RLDP_TX_PORT_MASK,
-			    loop_probe_ports);
-		}
 		loop_enabled = false;
 		loop_blocked_ports = 0;
 		timer_set(&loop_timer, LOOP_ASIC_POLL_TICKS);
@@ -443,6 +451,9 @@ bool loop_clear_port(uint8_t port) __banked
 		if (!(loop_blocked_ports & bit))
 			return true;
 		if (port_to_sds_usage(port) == SDS_SFP)
+			return false;
+		loop_clear_admin_enabled = phy_admin_get(port);
+		if (!loop_clear_admin_enabled)
 			return false;
 		loop_clear_before = loop_blocked_ports;
 		if (!phy_admin_set(port, false)) {
