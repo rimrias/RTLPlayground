@@ -68,7 +68,7 @@ static uint32_t loop_interval_ms(void) __reentrant
 
 static bool loop_port_valid(uint8_t port) __reentrant
 {
-	return port >= MACHINE_MIN_PORT && port <= MACHINE_MAX_PORT;
+	return MACHINE_PORT_VALID(port);
 }
 
 static bool loop_mac_is_self(const __xdata uint8_t *mac) __reentrant
