@@ -16,6 +16,7 @@
 #include "page_impl.h"
 #include "rtl837x_loop.h"
 #include "dhcpd.h"
+#include "uip.h"
 #include <test/support.h>
 #include <test/hw_mock.h>
 
@@ -281,33 +282,33 @@ static void t_dhcpd(void)
 	printf("[test] /dhcpd.json reports configuration and occupied leases\n");
 	hw_reset(); out_reset();
 	memset(&dhcpd_state, 0, sizeof(dhcpd_state));
+	memset(&dhcpd_config, 0, sizeof(dhcpd_config));
+	dhcpd_option43_len = 0;
 	dhcpd_state.enabled = DHCPD_READY;
 	{
-		const uint8_t start[4] = { 192, 168, 2, 100 };
-		const uint8_t end[4] = { 192, 168, 2, 115 };
+		const uint8_t host[4] = { 192, 168, 2, 2 };
 		const uint8_t gw[4] = { 192, 168, 2, 1 };
 		const uint8_t mask[4] = { 255, 255, 255, 0 };
 		const uint8_t mac[6] = { 0x02, 0xaa, 0xbb, 0xcc, 0xdd, 0xee };
 		const uint8_t mac2[6] = { 0x02, 0x11, 0x22, 0x33, 0x44, 0x55 };
-		uint8_t declined[4] = { 192, 168, 2, 101 };
-		memcpy(dhcpd_state.pool_start, start, 4);
-		memcpy(dhcpd_state.pool_end, end, 4);
-		memcpy(dhcpd_state.gateway, gw, 4);
-		memcpy(dhcpd_state.netmask, mask, 4);
-		memcpy(dhcpd_state.leases[0].ip, start, 4);
+		memcpy((uint8_t *)uip_hostaddr, host, 4);
+		memcpy((uint8_t *)uip_netmask, mask, 4);
+		dhcpd_config.first = 100;
+		dhcpd_config.count = 4;
+		memcpy(dhcpd_config.gateway, gw, 4);
 		memcpy(dhcpd_state.leases[0].mac, mac, 6);
 		dhcpd_state.leases[0].remaining = 600;
 		dhcpd_state.leases[0].state = DHCPD_LEASE_BOUND;
-		memcpy(dhcpd_state.leases[1].ip, declined, 4);
 		memcpy(dhcpd_state.leases[1].mac, mac2, 6);
 		dhcpd_state.leases[1].remaining = 300;
 		dhcpd_state.leases[1].state = DHCPD_LEASE_DECLINED;
-		dhcpd_state.lease_time = 3600;
+		dhcpd_config.lease_hi = 3600 >> 8;
+		dhcpd_config.lease_lo = 3600 & 0xff;
 	}
-	send_dhcpd();
+	send_dhcpd(0);
 	CHECK(has("\"on\":true") && has("\"poolStart\":\"192.168.2.100\""),
 	      "DHCPD settings are emitted");
-	CHECK(has("\"maximum\":32"), "DHCPD reports the 32-lease capacity");
+	CHECK(has("\"maximum\":254"), "DHCPD reports the 254-slot capacity");
 	CHECK(has("\"mac\":\"02:aa:bb:cc:dd:ee\"") && has("\"ip\":\"192.168.2.100\""),
 	      "active lease identity is emitted");
 	CHECK(has("\"state\":\"bound\"") && has("\"remaining\":600"),
@@ -317,24 +318,29 @@ static void t_dhcpd(void)
 	CHECK(balanced(), "valid JSON");
 
 	memset(&dhcpd_state.leases, 0, sizeof(dhcpd_state.leases));
-	for (uint8_t i = 0; i < DHCPD_MAX_LEASES; i++) {
+	dhcpd_config.first = 1;
+	dhcpd_config.count = DHCPD_MAX_LEASES;
+	for (uint16_t i = 0; i < DHCPD_MAX_LEASES; i++) {
 		memset(dhcpd_state.leases[i].mac, 0xff, sizeof(dhcpd_state.leases[i].mac));
-		memset(dhcpd_state.leases[i].ip, 0xff, sizeof(dhcpd_state.leases[i].ip));
 		dhcpd_state.leases[i].remaining = 65535;
 		dhcpd_state.leases[i].state = DHCPD_LEASE_DECLINED;
 	}
-	memset(dhcpd_state.pool_start, 0xff, sizeof(dhcpd_state.pool_start));
-	memset(dhcpd_state.pool_end, 0xff, sizeof(dhcpd_state.pool_end));
-	memset(dhcpd_state.netmask, 0xff, sizeof(dhcpd_state.netmask));
-	memset(dhcpd_state.gateway, 0xff, sizeof(dhcpd_state.gateway));
-	memset(dhcpd_state.dns1, 0xff, sizeof(dhcpd_state.dns1));
-	memset(dhcpd_state.dns2, 0xff, sizeof(dhcpd_state.dns2));
-	dhcpd_state.lease_time = 65535;
-	send_dhcpd();
-	CHECK(slen <= TCP_OUTBUF_SIZE, "all 32 leases fit the DHCPD response buffer");
-	CHECK(count("\"mac\":") == DHCPD_MAX_LEASES,
-	      "all 32 occupied leases are emitted");
-	CHECK(balanced(), "a full DHCPD lease table is valid JSON");
+	memset(dhcpd_config.gateway, 0xff, sizeof(dhcpd_config.gateway));
+	memset(dhcpd_config.dns, 0xff, sizeof(dhcpd_config.dns));
+	dhcpd_config.lease_hi = 255;
+	dhcpd_config.lease_lo = 255;
+	{
+		uint16_t emitted = 0;
+		for (uint16_t offset = 0; offset < DHCPD_MAX_LEASES; offset += 32) {
+			send_dhcpd(offset);
+			CHECK(slen <= TCP_OUTBUF_SIZE,
+			      "a paged DHCPD response fits the output buffer");
+			emitted += count("\"mac\":");
+			CHECK(balanced(), "each DHCPD lease page is valid JSON");
+		}
+		CHECK(emitted == DHCPD_MAX_LEASES,
+		      "all 254 occupied leases are emitted across pages");
+	}
 }
 
 int main(void)

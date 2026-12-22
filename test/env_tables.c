@@ -7,6 +7,7 @@
  */
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "rtl837x_common.h"
 #include "rtl837x_port.h"
@@ -87,8 +88,23 @@ struct flash_region_t flash_region;
 struct syslog_state syslog_state;
 struct dhcp_state dhcp_state;
 struct dhcpd_state_t dhcpd_state;
-void dhcpd_sync_defaults(void) {}
+struct dhcpd_config dhcpd_config;
+uint8_t dhcpd_option43_len;
+uint16_t dhcpd_vlan;
 void dhcpd_stop(void) {}
+void dhcpd_service_address(uint8_t *address)
+{
+	if (dhcpd_config.address[0] | dhcpd_config.address[1]
+	    | dhcpd_config.address[2] | dhcpd_config.address[3])
+		memcpy(address, dhcpd_config.address, 4);
+	else
+		memcpy(address, (uint8_t *)uip_hostaddr, 4);
+}
+void dhcpd_lease_address(uint8_t slot, uint8_t *address)
+{
+	dhcpd_service_address(address);
+	address[3] = dhcpd_config.first + slot;
+}
 uint8_t dhcpd_lease_count(void)
 {
 	uint8_t n = 0;

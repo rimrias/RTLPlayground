@@ -201,7 +201,7 @@ void send_stp_counters(void) { }
 void send_vlanlist(void) { }
 void send_lldp(void) {}
 void send_loop(void) {}
-void send_dhcpd(void) {}
+void send_dhcpd(uint16_t offset) { (void)offset; }
 
 extern uint8_t authenticated;
 extern char session_id[];
@@ -893,6 +893,7 @@ static void put_udp(uint16_t total_len)
 	UDPH->destipaddr[0] = hton16(0x0a00); UDPH->destipaddr[1] = hton16(0x0001);
 	UDPH->srcport = hton16(40000);
 	UDPH->destport = hton16(5353);
+	UDPH->udplen = HTONS(total_len - 20);
 	uip_len = UIP_LLH_LEN + 20 + 8 + 4;
 }
 
@@ -918,6 +919,13 @@ static void scenario_udp_shorter_than_its_header(void)
 	uip_input();
 	CHECK(udp_calls == 0,
 	      "short UDP: a datagram that ends inside its header is dropped");
+
+	udp_calls = 0;
+	put_udp(20 + 8 + 4);
+	UDPH->udplen = HTONS(13);
+	uip_input();
+	CHECK(udp_calls == 0,
+	      "UDP length: a datagram whose UDP length disagrees with IP length is dropped");
 	uip_udp_remove(c);
 	uip_len = 0;
 }
