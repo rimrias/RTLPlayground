@@ -1051,7 +1051,12 @@ newdata:
 			} else if (is_word(q, "/loop.json")) {
 				send_loop();
 			} else if (is_word(q, "/dhcpd.json")) {
-				send_dhcpd();
+				if (q[11] == '?') {
+					parse_short(q + 19);
+					send_dhcpd(short_parsed);
+				} else {
+					send_dhcpd(0);
+				}
 			} else if (is_word(q, "/stpcnt.json")) {
 				send_stp_counters();
 			} else if (is_word(q, "/vlanlist.json")) {

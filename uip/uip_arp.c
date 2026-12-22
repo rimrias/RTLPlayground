@@ -279,8 +279,8 @@ uip_arp_ipin(void) __banked
  * global variable uip_len.
  */
 /*-----------------------------------------------------------------------------------*/
-void
-uip_arp_arpin(void) __banked
+static void
+uip_arp_input(__xdata uint8_t learn)
 {
 
   if(uip_len < sizeof(struct arp_hdr_i)) {
@@ -297,7 +297,8 @@ uip_arp_arpin(void) __banked
       /* First, we register the one who made the request in our ARP
 	 table, since it is likely that we will do more communication
 	 with this host in the future. */
-      uip_arp_update(BUF->sipaddr, &BUF->shwaddr);
+      if (learn)
+        uip_arp_update(BUF->sipaddr, &BUF->shwaddr);
       
       /* The reply opcode is 2. */
       BUF_O->opcode = HTONS(2);
@@ -307,10 +308,10 @@ uip_arp_arpin(void) __banked
       memcpy(BUF_O->ethhdr.src.addr, uip_ethaddr.addr, 6);
       memcpy(BUF_O->ethhdr.dest.addr, BUF->dhwaddr.addr, 6);
       
-      BUF_O->dipaddr[0] = BUF->sipaddr[0];
-      BUF_O->dipaddr[1] = BUF->sipaddr[1];
-      BUF_O->sipaddr[0] = uip_hostaddr[0];
-      BUF_O->sipaddr[1] = uip_hostaddr[1];
+      /* Input and output IP fields overlap in the shared buffer. */
+      uip_ipaddr_copy(ipaddr, BUF->dipaddr);
+      uip_ipaddr_copy(BUF_O->dipaddr, BUF->sipaddr);
+      uip_ipaddr_copy(BUF_O->sipaddr, ipaddr);
 
       BUF_O->ethhdr.type = HTONS(UIP_ETHTYPE_ARP);
       uip_len = sizeof(struct arp_hdr_o);
@@ -320,12 +321,33 @@ uip_arp_arpin(void) __banked
     /* ARP reply. We insert or update the ARP table if it was meant
        for us. */
     if(uip_ipaddr_cmpx(BUF->dipaddr, uip_hostaddr)) {
-      uip_arp_update(BUF->sipaddr, &BUF->shwaddr);
+      if (learn)
+        uip_arp_update(BUF->sipaddr, &BUF->shwaddr);
     }
     break;
   }
 
   return;
+}
+void uip_arp_arpin(void) __banked
+{
+  uip_arp_input(1);
+}
+
+void uip_arp_service_input(void) __banked
+{
+  uip_arp_input(0);
+}
+
+void uip_arp_dhcp_output(void) __banked
+{
+  if (uip_ipaddr_cmpc(IPBUF->destipaddr, broadcast_ipaddr))
+    memcpyc(IPBUF->ethhdr.dest.addr, broadcast_ethaddr.addr, 6);
+  else
+    memcpy(IPBUF->ethhdr.dest.addr, uip_buf + 6, 6);
+  memcpy(IPBUF->ethhdr.src.addr, uip_ethaddr.addr, 6);
+  IPBUF->ethhdr.type = HTONS(UIP_ETHTYPE_IP);
+  uip_len += sizeof(struct uip_eth_hdr);
 }
 /*-----------------------------------------------------------------------------------*/
 /**

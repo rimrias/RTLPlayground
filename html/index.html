@@ -415,20 +415,33 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
 
     <section class="tab" id="tab-dhcpd">
       <div class="card" id="dhcpd-card"><h2 data-i18n="dhcpd_title">DHCP server</h2>
-        <label class="row" style="justify-content:space-between"><span data-i18n="dhcpd_enabled">Enabled</span>
-          <span class="switch"><input type="checkbox" id="dhcpd-en"><i></i></span></label>
-        <label class="row"><span class="lb" data-i18n="dhcpd_start">Pool start</span><input class="in" id="dhcpd-start" size="15"></label>
-        <label class="row"><span class="lb" data-i18n="dhcpd_end">Pool end</span><input class="in" id="dhcpd-end" size="15"></label>
-        <label class="row"><span class="lb" data-i18n="i_mask">Netmask</span><input class="in" id="dhcpd-mask" size="15"></label>
-        <label class="row"><span class="lb" data-i18n="i_gw">Gateway</span><input class="in" id="dhcpd-gw" size="15"></label>
-        <label class="row"><span class="lb" data-i18n="sy_dns1">DNS server</span><input class="in" id="dhcpd-dns1" size="15"></label>
-        <label class="row"><span class="lb" data-i18n="sy_dns2">Second DNS</span><input class="in" id="dhcpd-dns2" size="15"></label>
-        <label class="row"><span class="lb" data-i18n="dhcpd_lease">Lease [s]</span><input class="in" id="dhcpd-lease" type="number" min="60" max="65535"></label>
-        <div class="form-error" id="dhcpd-error" role="alert" aria-live="polite"></div>
-        <div style="display:flex;gap:10px;margin-top:10px">
+        <fieldset id="dhcpd-controls" disabled style="border:0;padding:0;min-width:0">
+          <label class="row"><span class="lb" data-i18n="c_enabled">Enabled</span>
+            <span class="switch"><input type="checkbox" id="dhcpd-on"><i></i></span></label>
+          <label class="row"><span class="lb" data-i18n="dhcpd_vlan">Service VLAN</span>
+            <select class="in" id="dhcpd-vlan"></select></label>
+          <label class="row" id="dhcpd-address-row" style="display:none"><span class="lb" data-i18n="dhcpd_address">Server IP</span>
+            <input class="in" id="dhcpd-address" size="15" placeholder="0.0.0.0"></label>
+          <label class="row"><span class="lb" data-i18n="dhcpd_first">Pool start</span>
+            <input class="in" id="dhcpd-first" size="15"></label>
+          <label class="row"><span class="lb" data-i18n="dhcpd_last">Pool end</span>
+            <input class="in" id="dhcpd-last" size="15"></label>
+          <label class="row"><span class="lb" data-i18n="i_gw">Gateway</span>
+            <input class="in" id="dhcpd-gateway" size="15"></label>
+          <label class="row"><span class="lb">DNS 1</span><input class="in" id="dhcpd-dns1" size="15"></label>
+          <label class="row"><span class="lb">DNS 2</span><input class="in" id="dhcpd-dns2" size="15"></label>
+          <label class="row"><span class="lb" data-i18n="dhcpd_lease">Lease [s]</span>
+            <input class="in" id="dhcpd-lease" type="number" min="1" max="65535"></label>
+          <label class="row"><span class="lb" data-i18n="dhcpd_option_mode">Option 43 mode</span>
+            <select class="in" id="dhcpd-option-mode"><option value="0" data-i18n="dhcpd_none">None</option>
+              <option value="1">HEX</option><option value="2">ASCII</option></select></label>
+          <label class="row"><span class="lb" data-i18n="dhcpd_option_value">Option 43 value</span>
+            <input class="in" id="dhcpd-option-value" maxlength="64" size="34" disabled></label>
           <button class="ctl pri" id="dhcpd-apply" data-i18n="c_apply">Apply</button>
           <button class="ctl" id="dhcpd-clearall" data-i18n="dhcpd_clear">Clear leases</button>
-        </div>
+        </fieldset>
+        <p class="small mut" id="dhcpd-client-note" data-i18n="dhcpd_client_note" hidden>Switch management addressing to Static to enable the DHCP server.</p>
+        <p class="small mut" data-i18n="dhcpd_note">Use any range from .1 through .254 in the /24. The server and gateway addresses are reserved. Blank gateway and DNS 1 inherit the system settings.</p>
         <div class="scrollx" style="margin-top:12px"><table class="t" id="dhcpd-table">
           <thead><tr><th data-i18n="dhcpd_mac">MAC</th><th>IP</th><th data-i18n="c_state">State</th><th data-i18n="dhcpd_remaining">Remaining</th><th></th></tr></thead>
           <tbody></tbody></table></div>

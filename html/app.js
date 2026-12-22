@@ -336,25 +336,22 @@ var LANG = {
         sy_dns_err: "Invalid DNS server IP",
         sy_dns_dhcp: "from DHCP: {ip}",
         dhcpd_title: "DHCP server",
-        dhcpd_enabled: "Enabled",
-        dhcpd_start: "Pool start",
-        dhcpd_end: "Pool end",
+        dhcpd_first: "Pool start",
+        dhcpd_last: "Pool end",
+        dhcpd_vlan: "Service VLAN",
+        dhcpd_management: "Management VLAN",
+        dhcpd_address: "Server IP",
         dhcpd_lease: "Lease [s]",
         dhcpd_clear: "Clear leases",
         dhcpd_mac: "MAC address",
         dhcpd_remaining: "Remaining [s]",
-        dhcpd_ip_err: "Invalid DHCP server IP range or options",
-        dhcpd_mask_err: "Netmask must be contiguous and non-zero",
-        dhcpd_pool_order_err: "Pool end must not be lower than pool start",
-        dhcpd_pool_size_err: "The pool may contain at most 32 addresses",
-        dhcpd_pool_subnet_err: "Pool start and end must be in the switch subnet",
-        dhcpd_pool_host_err: "The pool must not contain the switch address {ip}",
-        dhcpd_pool_reserved_err: "The pool must not contain the network or broadcast address",
-        dhcpd_gateway_pool_err: "The gateway must be outside the DHCP pool",
-        dhcpd_gateway_addr_err: "The gateway must be a usable address in the switch subnet",
-        dhcpd_lease_err: "DHCP lease time must be 60-65535 seconds",
-        dhcpd_client_q: "Start DHCP server?",
-        dhcpd_client_d: "DHCP client mode is enabled. Enabling the DHCP server will stop the client.",
+        dhcpd_option_mode: "Option 43 mode",
+        dhcpd_option_value: "Option 43 value",
+        dhcpd_none: "None",
+        dhcpd_option_error: "Enter 1-32 bytes of HEX or printable ASCII.",
+        dhcpd_note: "Use any range from .1 through .254 in the /24. The server and gateway addresses are reserved. Blank gateway and DNS 1 inherit the system settings.",
+        dhcpd_client_note: "Switch management addressing to Static to enable the DHCP server.",
+        dhcpd_pool_error: "Enter a valid range with at least one usable address within the server /24.",
         sy_time: "Time",
         sy_ntp: "NTP",
         sy_ntpsrv: "NTP server",
@@ -666,25 +663,22 @@ var LANG = {
         bw_out_err: "出力制限は 0.016〜10000 Mbit/s の範囲で指定してください",
         sy_network: "ネットワーク",
         dhcpd_title: "DHCP サーバー",
-        dhcpd_enabled: "有効",
-        dhcpd_start: "プール開始",
-        dhcpd_end: "プール終了",
+        dhcpd_first: "プール開始",
+        dhcpd_last: "プール終了",
+        dhcpd_vlan: "サービス VLAN",
+        dhcpd_management: "管理 VLAN",
+        dhcpd_address: "サーバー IP",
         dhcpd_lease: "リース時間 [秒]",
         dhcpd_clear: "リースをクリア",
         dhcpd_mac: "MACアドレス",
         dhcpd_remaining: "残り時間 [秒]",
-        dhcpd_ip_err: "DHCPサーバーのIP範囲またはオプションが不正です",
-        dhcpd_mask_err: "ネットマスクは連続した1のビットを持つ0以外の値を指定してください",
-        dhcpd_pool_order_err: "プール終了アドレスは開始アドレス以上にしてください",
-        dhcpd_pool_size_err: "プールは最大32アドレスまでにしてください",
-        dhcpd_pool_subnet_err: "プール開始・終了アドレスはスイッチと同じサブネットにしてください",
-        dhcpd_pool_host_err: "プール範囲にスイッチ自身のアドレス {ip} を含めないでください",
-        dhcpd_pool_reserved_err: "プール範囲にネットワークアドレスまたはブロードキャストアドレスを含めないでください",
-        dhcpd_gateway_pool_err: "ゲートウェイをDHCPプール範囲から外してください",
-        dhcpd_gateway_addr_err: "ゲートウェイはスイッチと同じサブネット内の使用可能なアドレスを指定してください",
-        dhcpd_lease_err: "DHCPリース時間は60〜65535秒で指定してください",
-        dhcpd_client_q: "DHCPサーバーを開始しますか?",
-        dhcpd_client_d: "DHCPクライアントが有効です。DHCPサーバーを有効にするとクライアントを停止します。",
+        dhcpd_option_mode: "Option 43 モード",
+        dhcpd_option_value: "Option 43 値",
+        dhcpd_none: "なし",
+        dhcpd_option_error: "1〜32バイトのHEXまたは印刷可能なASCIIを入力してください。",
+        dhcpd_note: "/24内の.1〜.254から範囲を指定できます。サーバーとゲートウェイは自動的に除外されます。空欄のゲートウェイとDNS 1はシステム設定を継承します。",
+        dhcpd_client_note: "DHCPサーバーを有効にするには管理IPを静的設定へ切り替えてください。",
+        dhcpd_pool_error: "サーバーと同じ/24内で、利用可能なアドレスが1つ以上ある範囲を入力してください。",
         sy_mode: "アドレス設定",
         sy_static: "静的",
         sy_dhcp_t: "DHCP でアドレスを取得",
@@ -2599,10 +2593,12 @@ var CONF_CMDS = [
     /^loopdetect\s+interval\s+\d{1,5}$/,
     /^loopdetect\s+[1-9]\s+(enable|disable)$/,
     /^dhcpd\s+(on|off)$/,
+    /^dhcpd\s+pool\s+\d{1,3}\s+\d{1,3}$/,
     /^dhcpd\s+pool\s+(\d{1,3}\.){3}\d{1,3}\s+(\d{1,3}\.){3}\d{1,3}$/,
     /^dhcpd\s+(netmask|gateway)\s+(\d{1,3}\.){3}\d{1,3}$/,
     /^dhcpd\s+dns\s+(\d{1,3}\.){3}\d{1,3}(\s+(\d{1,3}\.){3}\d{1,3})?$/,
-    /^dhcpd\s+lease\s+\d{2,5}$/,
+    /^dhcpd\s+lease\s+\d{1,5}$/,
+    /^dhcpd\s+settings\s+[0-9a-f]+$/i,
     /^bw\s+(in|out)\s+\d+\s+\S+$/,
     /^storm\s+\d+\s+(bcast|mcast|ucast|umcast)\s+(off|\d+\s+(pps|kbps))$/,
 ];
@@ -5205,22 +5201,96 @@ $("sy-sesstmo").addEventListener("change", function() {
     });
 });
 
+var dhcpServerVlans = [];
+var dhcpdStateSettings = "";
+var DHCPD_INPUT_IDS = ["dhcpd-on", "dhcpd-vlan", "dhcpd-address", "dhcpd-first",
+    "dhcpd-last", "dhcpd-gateway", "dhcpd-dns1", "dhcpd-dns2", "dhcpd-lease",
+    "dhcpd-option-mode", "dhcpd-option-value"
+];
+
+function dhcpBytes(text) {
+    return (text.match(/../g) || []).map(function(pair) {
+        return parseInt(pair, 16);
+    });
+}
+
+function dhcpHex(bytes) {
+    return bytes.map(function(value) {
+        return value.toString(16).padStart(2, "0");
+    }).join("");
+}
+
+function dhcpdServerFields(on) {
+    var running = !!on,
+        vlan = +$("dhcpd-vlan").value,
+        dhcpClient = S.info && S.info.ip_source === "dhcp";
+    $("dhcpd-address-row").style.display = vlan && vlan !== +S.info.management_vlan ? "" : "none";
+    ["vlan", "address", "first", "last"].forEach(function(name) {
+        $("dhcpd-" + name).disabled = running;
+    });
+    $("dhcpd-on").disabled = dhcpClient;
+    $("dhcpd-client-note").hidden = !dhcpClient;
+    var mode = +$("dhcpd-option-mode").value;
+    $("dhcpd-option-value").disabled = !mode;
+    $("dhcpd-option-value").maxLength = mode === 2 ? 32 : 64;
+}
+
+function dhcpdRender(s) {
+    var bytes = dhcpBytes(s.settings || ""),
+        vlan,
+        prefix,
+        vlans = dhcpServerVlans.slice();
+    if (bytes.length < 23) return;
+    dhcpdStateSettings = (s.settings || "").toLowerCase();
+    vlan = bytes[0] * 256 + bytes[1];
+    if (vlan && !vlans.includes(vlan)) vlans.push(vlan);
+    var select = $("dhcpd-vlan");
+    select.replaceChildren(h("option", {
+        value: 0,
+        text: t("dhcpd_management")
+    }));
+    vlans.forEach(function(vid) {
+        select.appendChild(h("option", {
+            value: vid,
+            text: "VLAN " + vid
+        }));
+    });
+    select.value = vlan;
+    var addresses = ["address", "gateway", "dns1", "dns2"].map(function(name, index) {
+        var ip = bytes.slice(4 + index * 4, 8 + index * 4);
+        $("dhcpd-" + name).value = ip.some(Boolean) ? ip.join(".") : "";
+        return $("dhcpd-" + name).value;
+    });
+    prefix = (addresses[0] || S.info.ip_address).split(".").slice(0, 3).join(".") + ".";
+    $("dhcpd-first").value = prefix + bytes[20];
+    $("dhcpd-last").value = prefix + (bytes[20] + bytes[21] - 1);
+    $("dhcpd-lease").value = bytes[2] * 256 + bytes[3];
+    $("dhcpd-option-mode").value = bytes[22];
+    $("dhcpd-option-value").value = bytes[22] === 2
+        ? String.fromCharCode.apply(null, bytes.slice(23))
+        : dhcpHex(bytes.slice(23));
+    $("dhcpd-on").checked = !!s.on;
+    $("dhcpd-controls").dataset.on = s.on ? "1" : "";
+    dhcpdServerFields(s.on);
+    $("dhcpd-controls").disabled = false;
+}
+
 function dhcpdLoad() {
-    return getJSON("/dhcpd.json").then(function(s) {
-        if (!$("dhcpd-card").dataset.dirty) {
-            $("dhcpd-en").checked = !!s.on;
-            $("dhcpd-start").value = s.poolStart;
-            $("dhcpd-end").value = s.poolEnd;
-            $("dhcpd-mask").value = s.netmask;
-            $("dhcpd-gw").value = s.gateway;
-            $("dhcpd-dns1").value = s.dns1 === "0.0.0.0" ? "" : s.dns1;
-            $("dhcpd-dns2").value = s.dns2 === "0.0.0.0" ? "" : s.dns2;
-            $("dhcpd-lease").value = s.leaseTime;
-            dhcpdClearValidation();
-        }
+    var first = null,
+        leases = [];
+    function loadPage(offset) {
+        return getJSON("/dhcpd.json" + (offset ? "?offset=" + offset : "")).then(function(s) {
+            if (!first) first = s;
+            leases = leases.concat(s.leases || []);
+            return s.nextOffset ? loadPage(s.nextOffset) : first;
+        });
+    }
+    return loadPage(0).then(function(s) {
+        if (!$("dhcpd-card").dataset.dirty)
+            dhcpdRender(s);
         var tb = $("dhcpd-table").tBodies[0];
         tb.innerHTML = "";
-        s.leases.forEach(function(l) {
+        leases.forEach(function(l) {
             var tr = tb.insertRow();
             tr.insertCell().textContent = l.mac;
             tr.insertCell().textContent = l.ip;
@@ -5234,201 +5304,104 @@ function dhcpdLoad() {
                 }
             }));
         });
+        return s;
     });
-}
-
-var DHCPD_INPUT_IDS = ["dhcpd-en", "dhcpd-start", "dhcpd-end", "dhcpd-mask", "dhcpd-gw",
-    "dhcpd-dns1", "dhcpd-dns2", "dhcpd-lease"
-];
-
-function dhcpdClearValidation() {
-    DHCPD_INPUT_IDS.forEach(function(id) {
-        $(id).removeAttribute("aria-invalid");
-        $(id).removeAttribute("title");
-        $(id).removeAttribute("aria-describedby");
-    });
-    $("dhcpd-error").textContent = "";
-    $("dhcpd-error").classList.remove("show");
-}
-
-function dhcpdValidationError(ids, message, notify) {
-    ids.forEach(function(id) {
-        $(id).setAttribute("aria-invalid", "true");
-        $(id).setAttribute("aria-describedby", "dhcpd-error");
-        $(id).title = message;
-    });
-    $("dhcpd-error").textContent = message;
-    $("dhcpd-error").classList.add("show");
-    if (notify !== false) toast(message, "err");
-    return false;
-}
-
-function ipv4Parts(value) {
-    if (!okIp(value)) return null;
-    return value.split(".").map(function(part) {
-        return +part;
-    });
-}
-
-function ipv4Number(parts) {
-    return parts[0] * 16777216 + parts[1] * 65536 + parts[2] * 256 + parts[3];
-}
-
-function ipv4Equal(a, b) {
-    return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
-}
-
-function ipv4SameSubnet(a, b, mask) {
-    return a.every(function(octet, i) {
-        return (octet & mask[i]) === (b[i] & mask[i]);
-    });
-}
-
-function ipv4InRange(ip, start, end) {
-    var value = ipv4Number(ip);
-    return value >= ipv4Number(start) && value <= ipv4Number(end);
-}
-
-function ipv4MaskValid(mask) {
-    var sawZero = false,
-        nonZero = false;
-    for (var i = 0; i < mask.length; i++) {
-        for (var bit = 128; bit; bit >>= 1) {
-            var set = !!(mask[i] & bit);
-            if (sawZero && set) return false;
-            sawZero = sawZero || !set;
-            nonZero = nonZero || set;
-        }
-    }
-    return nonZero;
-}
-
-function dhcpdValidate() {
-    var values = {
-            start: $("dhcpd-start").value.trim(),
-            end: $("dhcpd-end").value.trim(),
-            mask: $("dhcpd-mask").value.trim(),
-            gw: $("dhcpd-gw").value.trim(),
-            dns1: $("dhcpd-dns1").value.trim() || "0.0.0.0",
-            dns2: $("dhcpd-dns2").value.trim() || "0.0.0.0",
-            lease: +$("dhcpd-lease").value
-        },
-        fields = [
-            ["start", "dhcpd-start"],
-            ["end", "dhcpd-end"],
-            ["mask", "dhcpd-mask"],
-            ["gw", "dhcpd-gw"],
-            ["dns1", "dhcpd-dns1"],
-            ["dns2", "dhcpd-dns2"]
-        ],
-        invalid = [];
-
-    dhcpdClearValidation();
-    fields.forEach(function(field) {
-        values[field[0] + "Ip"] = ipv4Parts(values[field[0]]);
-        if (!values[field[0] + "Ip"]) invalid.push(field[1]);
-    });
-    if (invalid.length)
-        return dhcpdValidationError(invalid, t("dhcpd_ip_err"));
-    if (!ipv4MaskValid(values.maskIp))
-        return dhcpdValidationError(["dhcpd-mask"], t("dhcpd_mask_err"));
-    if (!Number.isInteger(values.lease) || values.lease < 60 || values.lease > 65535)
-        return dhcpdValidationError(["dhcpd-lease"], t("dhcpd_lease_err"));
-
-    var start = ipv4Number(values.startIp),
-        end = ipv4Number(values.endIp),
-        host = ipv4Parts(S.info.ip_address || "");
-    if (start > end)
-        return dhcpdValidationError(["dhcpd-end"], t("dhcpd_pool_order_err"));
-    if (end - start + 1 > 32)
-        return dhcpdValidationError(["dhcpd-end"], t("dhcpd_pool_size_err"));
-
-    var subnetRef = host || values.startIp;
-    if (!ipv4SameSubnet(values.startIp, subnetRef, values.maskIp) ||
-            !ipv4SameSubnet(values.endIp, subnetRef, values.maskIp))
-        return dhcpdValidationError(["dhcpd-start", "dhcpd-end", "dhcpd-mask"],
-                                     t("dhcpd_pool_subnet_err"));
-    if (host && ipv4InRange(host, values.startIp, values.endIp))
-        return dhcpdValidationError(["dhcpd-start", "dhcpd-end"],
-                                     t("dhcpd_pool_host_err", {
-                                         ip: S.info.ip_address
-                                     }));
-
-    var network = subnetRef.map(function(octet, i) {
-            return octet & values.maskIp[i];
-        }),
-        broadcast = subnetRef.map(function(octet, i) {
-            return (octet & values.maskIp[i]) | (~values.maskIp[i] & 255);
-        });
-    if (ipv4InRange(network, values.startIp, values.endIp) ||
-            ipv4InRange(broadcast, values.startIp, values.endIp))
-        return dhcpdValidationError(["dhcpd-start", "dhcpd-end"],
-                                     t("dhcpd_pool_reserved_err"));
-    if (ipv4InRange(values.gwIp, values.startIp, values.endIp))
-        return dhcpdValidationError(["dhcpd-gw", "dhcpd-start", "dhcpd-end"],
-                                     t("dhcpd_gateway_pool_err"));
-    if (!ipv4SameSubnet(values.gwIp, subnetRef, values.maskIp) ||
-            (host && ipv4Equal(values.gwIp, host)) ||
-            ipv4Equal(values.gwIp, network) || ipv4Equal(values.gwIp, broadcast))
-        return dhcpdValidationError(["dhcpd-gw", "dhcpd-mask"],
-                                     t("dhcpd_gateway_addr_err"));
-    return values;
 }
 
 DHCPD_INPUT_IDS.forEach(function(id) {
     $(id).addEventListener("change", function() {
         $("dhcpd-card").dataset.dirty = "1";
-        dhcpdClearValidation();
     });
     $(id).addEventListener("input", function() {
         $("dhcpd-card").dataset.dirty = "1";
-        dhcpdClearValidation();
     });
 });
 
-$("dhcpd-apply").addEventListener("click", function() {
-    var values = dhcpdValidate();
-    if (!values) return;
-    var cmds = [
-        "dhcpd off",
-        "dhcpd netmask " + values.mask,
-        "dhcpd pool " + values.start + " " + values.end,
-        "dhcpd gateway " + values.gw,
-        "dhcpd dns " + values.dns1 + " " + values.dns2,
-        "dhcpd lease " + values.lease,
-        "dhcpd " + ($("dhcpd-en").checked ? "on" : "off")
-    ];
-    if ($("dhcpd-en").checked && S.info.ip_source === "dhcp") {
-        cmds.unshift("ip " + S.info.ip_address, "netmask " + S.info.ip_netmask,
-                     "gw " + S.info.ip_gateway);
-    }
-    function apply() {
-        delete $("dhcpd-card").dataset.dirty;
-        postCmds(cmds).then(dhcpdLoad).catch(function(e) {
-            $("dhcpd-card").dataset.dirty = "1";
-            var command = e.command || "",
-                invalid = DHCPD_INPUT_IDS;
-            if (/^dhcpd pool /.test(command))
-                invalid = ["dhcpd-start", "dhcpd-end"];
-            else if (/^dhcpd netmask /.test(command))
-                invalid = ["dhcpd-mask"];
-            else if (/^dhcpd gateway /.test(command))
-                invalid = ["dhcpd-gw"];
-            else if (/^dhcpd lease /.test(command))
-                invalid = ["dhcpd-lease"];
-            dhcpdValidationError(invalid, e.message || t("dhcpd_ip_err"), false);
-        });
-    }
-    if ($("dhcpd-en").checked && S.info.ip_source === "dhcp")
-        confirmModal(t("dhcpd_client_q"), t("dhcpd_client_d"), apply);
-    else
-        apply();
+$("dhcpd-vlan").addEventListener("change", function() {
+    dhcpdServerFields($("dhcpd-controls").dataset.on);
 });
+$("dhcpd-option-mode").addEventListener("change", function() {
+    $("dhcpd-option-value").value = "";
+    dhcpdServerFields($("dhcpd-controls").dataset.on);
+});
+
+$("dhcpd-apply").addEventListener("click", function() {
+    var enabled = $("dhcpd-on").checked,
+        vlan = +$("dhcpd-vlan").value,
+        management = +S.info.management_vlan,
+        first = $("dhcpd-first").value.trim(),
+        last = $("dhcpd-last").value.trim(),
+        lease = $("dhcpd-lease").valueAsNumber,
+        fields = ["address", "gateway", "dns1", "dns2"].map(function(name) {
+            return $("dhcpd-" + name).value.trim();
+        });
+    if (!vlan || vlan === management) fields[0] = "";
+    var server = fields[0] || S.info.ip_address,
+        prefix = server.split(".").slice(0, 3).join("."),
+        start = +first.split(".")[3],
+        end = +last.split(".")[3],
+        router = fields[1] || S.info.ip_gateway,
+        usable = end - start + 1;
+    if (+server.split(".")[3] >= start && +server.split(".")[3] <= end)
+        usable--;
+    if (router && router.split(".").slice(0, 3).join(".") === prefix
+            && +router.split(".")[3] >= start && +router.split(".")[3] <= end
+            && router !== server)
+        usable--;
+    if (S.info.ip_netmask !== "255.255.255.0"
+            || fields.some(function(ip) { return ip && !okIp(ip); })
+            || !okIp(first) || !okIp(last)
+            || first.split(".").slice(0, 3).join(".") !== prefix
+            || last.split(".").slice(0, 3).join(".") !== prefix
+            || start < 1 || end > 254 || end < start || usable < 1
+            || !Number.isInteger(lease) || lease < 1 || lease > 65535) {
+        toast(t("dhcpd_pool_error"), "err");
+        return;
+    }
+    var mode = +$("dhcpd-option-mode").value,
+        value = $("dhcpd-option-value").value;
+    if (mode === 1) value = value.replace(/\s+/g, "");
+    if ((mode === 1 && !/^(?:[0-9a-f]{2}){1,32}$/i.test(value))
+            || (mode === 2 && !/^[ -~]{1,32}$/.test(value))) {
+        toast(t("dhcpd_option_error"), "err");
+        return;
+    }
+    var bytes = [vlan >> 8, vlan & 255, lease >> 8, lease & 255];
+    fields.forEach(function(ip) {
+        bytes = bytes.concat((ip || "0.0.0.0").split(".").map(Number));
+    });
+    bytes.push(start, end - start + 1, mode);
+    if (mode === 1) bytes = bytes.concat(dhcpBytes(value));
+    if (mode === 2)
+        bytes = bytes.concat(Array.from(value, function(ch) {
+            return ch.charCodeAt(0);
+        }));
+    var config = dhcpHex(bytes),
+        wasOn = !!$("dhcpd-controls").dataset.on,
+        current = dhcpdStateSettings,
+        commands = [];
+    if (wasOn && !enabled) commands.push("dhcpd off");
+    if (config !== current) commands.push("dhcpd settings " + config);
+    if (!wasOn && enabled) commands.push("dhcpd on");
+    if (!commands.length) return;
+    $("dhcpd-controls").disabled = true;
+    postCmds(commands).then(pollInfo).then(function() {
+        delete $("dhcpd-card").dataset.dirty;
+        return dhcpdLoad();
+    }).then(function() {
+        $("dhcpd-controls").disabled = false;
+    }).catch(function(error) {
+        toast(error.message || t("dhcpd_pool_error"), "err");
+        $("dhcpd-card").dataset.dirty = "1";
+        $("dhcpd-controls").disabled = false;
+    });
+});
+
 $("dhcpd-clearall").addEventListener("click", function() {
     postCmd("dhcpd clear").then(dhcpdLoad).catch(function() {});
 });
 var dhcpdPoller = new Poller(function() {
-    return dhcpdLoad().catch(function() {})
+    return dhcpdLoad().catch(function() {});
 }, 3000);
 
 $("sy-pwapply").addEventListener("click", function() {
@@ -5614,7 +5587,18 @@ tabHooks.system = {
 };
 tabHooks.dhcpd = {
     enter: function() {
-        dhcpdPoller.start()
+        Promise.all([pollInfo(), getJSON("/vlanlist.json")]).then(function(results) {
+            var vlans = results[1];
+            dhcpServerVlans = (vlans.vlan || []).map(function(entry) {
+                return Number(entry.id);
+            });
+            S.info.management_vlan = vlans.mgmt;
+            return dhcpdLoad();
+        }).then(function() {
+            dhcpdPoller.start();
+        }).catch(function(error) {
+            toast(error.message, "err");
+        });
     },
     leave: function() {
         dhcpdPoller.stop()
@@ -5636,7 +5620,7 @@ var CONF_OVERWRITE = [
     /^loopdetect\s+backend\b/,
     /^loopdetect\s+interval\b/,
     /^loopdetect\s+[1-9]\b/,
-    /^dhcpd\s+(pool|netmask|gateway|dns|lease)\b/,
+    /^dhcpd\s+(pool|netmask|gateway|dns|lease|settings)\b/,
 ];
 var CONF_TOGGLE = [/^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|off)$/, /^(lldp)\s+(on|off)$/, /^(loopdetect)\s+(on|off)$/, /^(dhcpd)\s+(on|off)$/, /^(stp\s+(port\s+\d{1,2}|lag\s+[1-4]))\s+(on|off)$/];
 
@@ -5662,7 +5646,7 @@ function mergeConf(base, texts) {
             if (seenLoop[lk]) continue;
             seenLoop[lk] = true;
         }
-        var dm = conf[b].match(/^dhcpd (on|off|pool|netmask|gateway|dns|lease)(?: |$)/);
+        var dm = conf[b].match(/^dhcpd (on|off|pool|netmask|gateway|dns|lease|settings)(?: |$)/);
         if (dm) {
             var dk = dm[1] === "on" || dm[1] === "off" ? "global" : dm[1];
             if (seenDhcpd[dk]) continue;
@@ -5710,6 +5694,8 @@ function mergeConf(base, texts) {
                 return;
             }
             if (line === "ip dhcp") drop(/^(netmask|gw|dns server) /);
+            if (/^dhcpd settings\b/.test(line))
+                drop(/^dhcpd (pool|netmask|gateway|dns|lease|settings)\b/);
             if (!isConfCmd(line)) return;
             if ((m = line.match(/^port (\d{1,2}) name$/))) {
                 drop(new RegExp("^port " + m[1] + " name( |$)"));
@@ -5782,7 +5768,17 @@ function mergeConf(base, texts) {
             conf.push(line);
         });
     });
-    return conf;
+    var dhcpd = conf.filter(function(c) {
+        return /^dhcpd (pool|netmask|gateway|dns|lease|settings|on|off)\b/.test(c);
+    });
+    dhcpd = dhcpd.filter(function(c) {
+        return !/^dhcpd (on|off)$/.test(c);
+    }).concat(dhcpd.filter(function(c) {
+        return /^dhcpd (on|off)$/.test(c);
+    }));
+    return conf.filter(function(c) {
+        return !/^dhcpd (pool|netmask|gateway|dns|lease|settings|on|off)\b/.test(c);
+    }).concat(dhcpd);
 }
 
 function writeConfig(txt, title, fromLog) {

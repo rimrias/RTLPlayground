@@ -87,6 +87,8 @@ void uip_arp_ipin(void) __banked;
    buffer should be sent out on the Ethernet if the uip_len variable
    is > 0. */
 void uip_arp_arpin(void) __banked;
+void uip_arp_service_input(void) __banked;
+void uip_arp_dhcp_output(void) __banked;
 
 /* The uip_arp_out() function should be called when an IP packet
    should be sent out on the Ethernet. This function creates an

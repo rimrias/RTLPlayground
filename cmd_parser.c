@@ -642,6 +642,10 @@ void parse_vlan(void)
 				print_string("Management VLAN unchanged\n");
 				return;
 			}
+			if (dhcpd_state.enabled) {
+				cmd_error("Disable the DHCP server before changing network settings\n");
+				return;
+			}
 			port_l2_static_mgmt(uip_ethaddr.addr, management_vlan, true);
 			management_vlan = vlan_settings.vlan;
 			port_l2_static_mgmt(uip_ethaddr.addr, management_vlan, false);
@@ -660,6 +664,10 @@ void parse_vlan(void)
 			goto err;
 
 		if (cmd_words_len == 3 && cmd_compare(2, "d")) {
+			if (dhcpd_state.enabled && vlan_settings.vlan == dhcpd_vlan) {
+				cmd_error("Disable the DHCP server before deleting its service VLAN\n");
+				return;
+			}
 			vlan_delete(vlan_settings.vlan);
 			return;
 		}
@@ -1751,13 +1759,24 @@ static void parse_dhcpd(void)
 			print_string("Lease not found\n");
 		return;
 	}
+	if (cmd_words_len == 3 && cmd_compare(1, "settings")) {
+		if (!dhcpd_configure(&cmd_buffer[cmd_words_b[2]]))
+			cmd_error("Invalid DHCPD settings or server cannot change its pool/VLAN/address\n");
+		return;
+	}
 	if (cmd_words_len == 4 && cmd_compare(1, "pool")) {
-		if (!parse_ip(cmd_words_b[2]))
+		if (parse_ip(cmd_words_b[2])) {
+			memcpy(first, ip, 4);
+			if (!parse_ip(cmd_words_b[3]) || !dhcpd_pool_set(first, ip))
+				cmd_error("Invalid DHCPD pool\n");
+			return;
+		}
+		if (!atoi_short(cmd_words_b[2]) || atoi_results_short > 254)
 			goto err;
-		memcpy(first, ip, 4);
-		if (!parse_ip(cmd_words_b[3]))
-			goto err;
-		if (!dhcpd_pool_set(first, ip))
+		seconds = atoi_results_short;
+		if (!atoi_short(cmd_words_b[3]) || !atoi_results_short
+		    || atoi_results_short > DHCPD_POOL_MAX
+		    || !dhcpd_set_pool(seconds, atoi_results_short))
 			cmd_error("Invalid DHCPD pool\n");
 		return;
 	}
@@ -1789,18 +1808,20 @@ static void parse_dhcpd(void)
 			goto err;
 		seconds = atoi_results_short;
 		if (!dhcpd_lease_set(seconds))
-			cmd_error("DHCPD lease must be at least 60 seconds\n");
+			cmd_error("DHCPD lease must be 1-65535 seconds\n");
 		return;
 	}
 
 err:
 	cmd_error("Usage:\n"
 		  "  dhcpd on|off|status|leases|clear [<mac>]\n"
+		  "  dhcpd pool <first-host-octet> <count>\n"
 		  "  dhcpd pool <start-ip> <end-ip>\n"
 		  "  dhcpd netmask <ip>\n"
 		  "  dhcpd gateway <ip>\n"
 		  "  dhcpd dns <primary-ip> [<secondary-ip>]\n"
-		  "  dhcpd lease <seconds>\n");
+		  "  dhcpd lease <seconds>\n"
+		  "  dhcpd settings <hex>\n");
 }
 
 static void parse_loop(void)
@@ -2140,7 +2161,10 @@ void cmd_parser(void) __banked
 			ntp_parse();
 		} else if (cmd_compare(0, "ip")) {
 			if (cmd_compare(1, "dhcp")) {
-				dhcp_start();
+				if (dhcpd_state.enabled)
+					cmd_error("Disable the DHCP server before enabling the DHCP client\n");
+				else
+					dhcp_start();
 			} else if (cmd_words_len == 1) {
 				print_string("Current IP: ");
 				print_ip(uip_hostaddr);
@@ -2156,8 +2180,11 @@ void cmd_parser(void) __banked
 				if (parse_ip(cmd_words_b[1]) != 0) {
 					if (dhcp_state.state)
 						dhcp_stop();
-					if (memcmp((__xdata uint8_t *)uip_hostaddr, ip, 4))
-						dhcpd_stop();
+					if (dhcpd_state.enabled
+					    && memcmp((__xdata uint8_t *)uip_hostaddr, ip, 4)) {
+						cmd_error("Disable the DHCP server before changing network settings\n");
+						return;
+					}
 					uip_ipaddr(&uip_hostaddr, ip[0], ip[1], ip[2], ip[3]);
 					print_string("Setting ip: ");
 					print_ip(ip); write_char('\n');
@@ -2176,8 +2203,11 @@ void cmd_parser(void) __banked
 				print_ip(uip_draddr); write_char('\n');
 			} else {
 				if (parse_ip(cmd_words_b[1]) != 0) {
-					if (memcmp((__xdata uint8_t *)uip_draddr, ip, 4))
-						dhcpd_stop();
+					if (dhcpd_state.enabled
+					    && memcmp((__xdata uint8_t *)uip_draddr, ip, 4)) {
+						cmd_error("Disable the DHCP server before changing network settings\n");
+						return;
+					}
 					uip_ipaddr(&uip_draddr, ip[0], ip[1], ip[2], ip[3]);
 					print_string("Setting gw: ");
 					print_ip(ip); write_char('\n');
@@ -2192,8 +2222,11 @@ void cmd_parser(void) __banked
 				print_ip(uip_netmask); write_char('\n');
 			} else {
 				if (parse_ip(cmd_words_b[1]) != 0) {
-					if (memcmp((__xdata uint8_t *)uip_netmask, ip, 4))
-						dhcpd_stop();
+					if (dhcpd_state.enabled
+					    && memcmp((__xdata uint8_t *)uip_netmask, ip, 4)) {
+						cmd_error("Disable the DHCP server before changing network settings\n");
+						return;
+					}
 					uip_ipaddr(&uip_netmask, ip[0], ip[1], ip[2], ip[3]);
 					print_string("Setting netmask: ");
 					print_ip(ip); write_char('\n');

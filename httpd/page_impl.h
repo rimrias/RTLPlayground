@@ -37,7 +37,7 @@ void send_lag(void);
 void send_stp(void) __banked;
 void send_lldp(void);
 void send_loop(void);
-void send_dhcpd(void);
+void send_dhcpd(uint16_t offset);
 void send_stp_counters(void) __banked;
 void send_vlanlist(void);
 

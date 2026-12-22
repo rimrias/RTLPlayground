@@ -741,36 +741,70 @@ static void dhcpd_json_ip(__xdata uint8_t *ip)
 	itoa_html(ip[3]);
 }
 
-void send_dhcpd(void)
+void send_dhcpd(uint16_t offset)
 {
+	static __xdata uint8_t service[4], pool_start[4], pool_end[4], lease_ip[4];
+	static __xdata uint16_t i, page_end, next_offset;
+	static __xdata uint8_t emitted;
+
 	dbg_string("send_dhcpd called\n");
-	dhcpd_sync_defaults();
+	dhcpd_service_address(service);
+	memcpy(pool_start, service, 3);
+	memcpy(pool_end, service, 3);
+	pool_start[3] = dhcpd_config.first;
+	pool_end[3] = dhcpd_config.first + dhcpd_config.count - 1;
+	if (offset >= dhcpd_config.count)
+		offset = 0;
+	page_end = offset + 32;
+	if (page_end > dhcpd_config.count)
+		page_end = dhcpd_config.count;
+	next_offset = page_end;
+	emitted = 0;
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
 	str_code_to_html("{" JSONQUOTE("on") ":");
 	bool_to_json(dhcpd_state.enabled);
-	str_code_to_html("," JSONQUOTE("poolStart") ":\"");
-	dhcpd_json_ip(dhcpd_state.pool_start);
+	str_code_to_html("," JSONQUOTE("settings") ":\"");
+	for (i = 0; i < DHCPD_CONFIG_HEADER + dhcpd_option43_len; i++)
+		byte_to_html(((__xdata uint8_t *)&dhcpd_config)[i]);
+	str_code_to_html("\"," JSONQUOTE("vlan") ":");
+	if ((dhcpd_config.vlan_hi | dhcpd_config.vlan_lo) == 0)
+		itoa16_html(management_vlan);
+	else
+		itoa16_html(((uint16_t)dhcpd_config.vlan_hi << 8)
+			    | dhcpd_config.vlan_lo);
+	str_code_to_html("," JSONQUOTE("serviceIp") ":\"");
+	dhcpd_json_ip(service);
+	str_code_to_html("\"," JSONQUOTE("poolStart") ":\"");
+	dhcpd_json_ip(pool_start);
 	str_code_to_html("\"," JSONQUOTE("poolEnd") ":\"");
-	dhcpd_json_ip(dhcpd_state.pool_end);
+	dhcpd_json_ip(pool_end);
 	str_code_to_html("\"," JSONQUOTE("netmask") ":\"");
-	dhcpd_json_ip(dhcpd_state.netmask);
+	dhcpd_json_ip((__xdata uint8_t *)uip_netmask);
 	str_code_to_html("\"," JSONQUOTE("gateway") ":\"");
-	dhcpd_json_ip(dhcpd_state.gateway);
+	dhcpd_json_ip(dhcpd_config.gateway);
 	str_code_to_html("\"," JSONQUOTE("dns1") ":\"");
-	dhcpd_json_ip(dhcpd_state.dns1);
+	dhcpd_json_ip(dhcpd_config.dns[0]);
 	str_code_to_html("\"," JSONQUOTE("dns2") ":\"");
-	dhcpd_json_ip(dhcpd_state.dns2);
+	dhcpd_json_ip(dhcpd_config.dns[1]);
 	str_code_to_html("\"," JSONQUOTE("leaseTime") ":");
-	itoa16_html(dhcpd_state.lease_time);
+	itoa16_html(((uint16_t)dhcpd_config.lease_hi << 8)
+		    | dhcpd_config.lease_lo);
 	str_code_to_html("," JSONQUOTE("used") ":");
 	itoa_html(dhcpd_lease_count());
 	str_code_to_html("," JSONQUOTE("maximum") ":");
 	itoa_html(DHCPD_MAX_LEASES);
+	str_code_to_html("," JSONQUOTE("offset") ":");
+	itoa16_html(offset);
 	str_code_to_html("," JSONQUOTE("leases") ":[");
-	for (uint8_t i = 0, emitted = 0; i < DHCPD_MAX_LEASES; i++) {
+	for (i = offset; i < page_end; i++) {
 		__xdata struct dhcpd_lease *lease = &dhcpd_state.leases[i];
 		if (lease->state == DHCPD_LEASE_FREE)
 			continue;
+		if (slen + 110 > TCP_OUTBUF_SIZE) {
+			next_offset = i;
+			break;
+		}
+		dhcpd_lease_address(i, lease_ip);
 		if (emitted++)
 			char_to_html(',');
 		str_code_to_html("{" JSONQUOTE("mac") ":\"");
@@ -780,7 +814,7 @@ void send_dhcpd(void)
 				char_to_html(':');
 		}
 		str_code_to_html("\"," JSONQUOTE("ip") ":\"");
-		dhcpd_json_ip(lease->ip);
+		dhcpd_json_ip(lease_ip);
 		str_code_to_html("\"," JSONQUOTE("state") ":\"");
 		str_code_to_html(lease->state == DHCPD_LEASE_BOUND ? "bound"
 				 : lease->state == DHCPD_LEASE_DECLINED ? "declined" : "offered");
@@ -788,7 +822,9 @@ void send_dhcpd(void)
 		itoa16_html(lease->remaining);
 		char_to_html('}');
 	}
-	str_code_to_html("]}");
+	str_code_to_html("]," JSONQUOTE("nextOffset") ":");
+	itoa16_html(next_offset < dhcpd_config.count ? next_offset : 0);
+	char_to_html('}');
 }
 
 

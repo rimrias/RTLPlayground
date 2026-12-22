@@ -1197,6 +1197,11 @@ uip_process(u8_t flag) __banked
     UIP_LOG("udp: too short.");
     goto drop;
   }
+  if(HTONS(UDPBUF->udplen) != uip_len - UIP_IPH_LEN) {
+    UIP_STAT(++uip_stat.udp.drop);
+    UIP_LOG("udp: length mismatch.");
+    goto drop;
+  }
 #if UIP_UDP_CHECKSUMS
   uip_len = uip_len - UIP_IPUDPH_LEN;
   uip_appdata = &uip_buf[UIP_LLH_LEN + UIP_IPUDPH_LEN];
