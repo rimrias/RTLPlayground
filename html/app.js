@@ -5163,6 +5163,7 @@ $("sy-sesstmo").addEventListener("change", function() {
 
 var dhcpServerVlans = [];
 var dhcpdStateSettings = "";
+var dhcpdRevision = 0;
 var DHCPD_INPUT_IDS = ["dhcpd-on", "dhcpd-vlan", "dhcpd-address", "dhcpd-first",
     "dhcpd-last", "dhcpd-gateway", "dhcpd-dns1", "dhcpd-dns2", "dhcpd-lease",
     "dhcpd-option-mode", "dhcpd-option-value"
@@ -5270,9 +5271,11 @@ function dhcpdLoad() {
 
 DHCPD_INPUT_IDS.forEach(function(id) {
     $(id).addEventListener("change", function() {
+        dhcpdRevision++;
         $("dhcpd-card").dataset.dirty = "1";
     });
     $(id).addEventListener("input", function() {
+        dhcpdRevision++;
         $("dhcpd-card").dataset.dirty = "1";
     });
 });
@@ -5339,21 +5342,37 @@ $("dhcpd-apply").addEventListener("click", function() {
     var config = dhcpHex(bytes),
         wasOn = !!$("dhcpd-controls").dataset.on,
         current = dhcpdStateSettings,
-        commands = [];
+        commands = [],
+        revision = dhcpdRevision;
     if (wasOn && !enabled) commands.push("dhcpd off");
     if (config !== current) commands.push("dhcpd settings " + config);
     if (!wasOn && enabled) commands.push("dhcpd on");
     if (!commands.length) return;
-    $("dhcpd-controls").disabled = true;
-    postCmds(commands).then(pollInfo).then(function() {
-        delete $("dhcpd-card").dataset.dirty;
-        return dhcpdLoad();
-    }).then(function() {
-        $("dhcpd-controls").disabled = false;
-    }).catch(function(error) {
+
+    $("dhcpd-apply").disabled = true;
+    $("dhcpd-clearall").disabled = true;
+    var busyTimeout = setTimeout(function() {
+        $("dhcpd-apply").disabled = false;
+        $("dhcpd-clearall").disabled = false;
+    }, 11000);
+
+    function releaseApply() {
+        clearTimeout(busyTimeout);
+        $("dhcpd-apply").disabled = false;
+        $("dhcpd-clearall").disabled = false;
+    }
+
+    postCmds(commands).then(function() {
+        releaseApply();
+        if (revision === dhcpdRevision)
+            delete $("dhcpd-card").dataset.dirty;
+        pollInfo().then(dhcpdLoad).catch(function(error) {
+            toast(error.message || t("dhcpd_pool_error"), "err");
+        });
+    }, function(error) {
+        releaseApply();
         toast(error.message || t("dhcpd_pool_error"), "err");
         $("dhcpd-card").dataset.dirty = "1";
-        $("dhcpd-controls").disabled = false;
     });
 });
 
@@ -5557,6 +5576,7 @@ tabHooks.dhcpd = {
         }).then(function() {
             dhcpdPoller.start();
         }).catch(function(error) {
+            $("dhcpd-controls").disabled = false;
             toast(error.message, "err");
         });
     },
