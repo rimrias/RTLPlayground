@@ -1760,10 +1760,21 @@ static void parse_dhcpd(void)
 		return;
 	}
 	if (cmd_words_len == 4 && cmd_compare(1, "pool")) {
-		if (parse_ip(cmd_words_b[2])) {
+		uint8_t pos = cmd_words_b[2];
+		bool ip_form = false;
+		while (!cmd_is_space_or_nul(pos)) {
+			if (cmd_buffer[pos] == '.')
+				ip_form = true;
+			pos++;
+		}
+		if (ip_form) {
+			if (!parse_ip(cmd_words_b[2]))
+				return;
 			memcpy(first, ip, 4);
-			if (!parse_ip(cmd_words_b[3]) || !dhcpd_pool_set(first, ip))
+			if (!parse_ip(cmd_words_b[3]) || !dhcpd_pool_set(first, ip)) {
 				cmd_error("Invalid DHCPD pool\n");
+				return;
+			}
 			return;
 		}
 		if (!atoi_short(cmd_words_b[2]) || atoi_results_short > 254)
