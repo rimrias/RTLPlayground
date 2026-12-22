@@ -107,6 +107,11 @@ input.in,select.in,textarea.in{
   background:var(--bg);border:1px solid var(--bd);border-radius:7px;padding:5px 8px;outline:none;
 }
 input.in:focus,select.in:focus,textarea.in:focus{border-color:var(--ac)}
+input.in[aria-invalid="true"]{
+  border-color:var(--bad);box-shadow:0 0 0 1px var(--bad);
+}
+.form-error{display:none;margin-top:8px;color:var(--bad);font-size:12px}
+.form-error.show{display:block}
 input.in.sm{width:7em}
 label.row{display:flex;align-items:center;gap:10px;margin:8px 0}
 label.row span.lb{width:110px;flex:none;color:var(--fg2);font-size:13px}
@@ -411,6 +416,7 @@ button.danger{background:var(--bad);color:#fff;border-color:transparent}
         <label class="row"><span class="lb" data-i18n="sy_dns1">DNS server</span><input class="in" id="dhcpd-dns1" size="15"></label>
         <label class="row"><span class="lb" data-i18n="sy_dns2">Second DNS</span><input class="in" id="dhcpd-dns2" size="15"></label>
         <label class="row"><span class="lb" data-i18n="dhcpd_lease">Lease [s]</span><input class="in" id="dhcpd-lease" type="number" min="60" max="65535"></label>
+        <div class="form-error" id="dhcpd-error" role="alert" aria-live="polite"></div>
         <div style="display:flex;gap:10px;margin-top:10px">
           <button class="ctl pri" id="dhcpd-apply" data-i18n="c_apply">Apply</button>
           <button class="ctl" id="dhcpd-clearall" data-i18n="dhcpd_clear">Clear leases</button>

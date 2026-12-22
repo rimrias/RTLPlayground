@@ -124,6 +124,12 @@ as static values.
 The DHCP server tab can configure and enable the server, inspect leases, and
 clear entries.
 
+Before applying, the Web UI validates the pool order and size, subnet, switch
+address, reserved addresses, gateway, contiguous netmask, and lease time. An
+invalid value is shown with a red field border and an explanation beside the
+form. If the firmware still rejects a command, the error response is surfaced
+and the remaining apply commands are not sent.
+
 The authenticated `/dhcpd.json` endpoint returns the current configuration and
 lease table. Configuration and lease operations are sent through the existing
 authenticated `/cmd` endpoint.
