@@ -41,7 +41,7 @@ extern __xdata uint8_t sbuf[SBUF_SIZE];
 #define CMD_BUF_SIZE 128
 
 // Size of the TCP Output buffer
-#define TCP_OUTBUF_SIZE 2500
+#define TCP_OUTBUF_SIZE 3200
 
 // Appended when a captured command wrote more than the output buffer holds,
 // so a clipped listing is visibly clipped instead of silently short.
@@ -188,7 +188,7 @@ void reset_chip(void);
  * C library. See test/. */
 #ifndef RTLP_HOST_TEST
 void memcpy(__xdata void * __xdata dst, __xdata const void * __xdata src, uint16_t len);
-void memset(__xdata uint8_t *dst, __xdata uint8_t v, uint8_t len);
+void memset(__xdata uint8_t *dst, __xdata uint8_t v, uint16_t len);
 int memcmp(__xdata const void *a, __xdata const void *b, uint16_t len);
 uint16_t strlen(__code const char *s);
 uint16_t strcpy(__xdata uint8_t *dst, const char *s);

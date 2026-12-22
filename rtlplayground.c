@@ -397,7 +397,7 @@ void memcpyc(__xdata uint8_t *dst, __code const uint8_t *src, uint16_t len)
 }
 
 
-void memset(__xdata uint8_t *dst, __xdata uint8_t v, uint8_t len)
+void memset(__xdata uint8_t *dst, __xdata uint8_t v, uint16_t len)
 {
 	while (len--)
 		*dst++ = v;

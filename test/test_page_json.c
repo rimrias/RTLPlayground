@@ -315,6 +315,26 @@ static void t_dhcpd(void)
 	CHECK(has("\"used\":2") && has("\"state\":\"declined\"") && has("\"remaining\":300"),
 	      "declined addresses are included in occupied lease reporting");
 	CHECK(balanced(), "valid JSON");
+
+	memset(&dhcpd_state.leases, 0, sizeof(dhcpd_state.leases));
+	for (uint8_t i = 0; i < DHCPD_MAX_LEASES; i++) {
+		memset(dhcpd_state.leases[i].mac, 0xff, sizeof(dhcpd_state.leases[i].mac));
+		memset(dhcpd_state.leases[i].ip, 0xff, sizeof(dhcpd_state.leases[i].ip));
+		dhcpd_state.leases[i].remaining = 65535;
+		dhcpd_state.leases[i].state = DHCPD_LEASE_DECLINED;
+	}
+	memset(dhcpd_state.pool_start, 0xff, sizeof(dhcpd_state.pool_start));
+	memset(dhcpd_state.pool_end, 0xff, sizeof(dhcpd_state.pool_end));
+	memset(dhcpd_state.netmask, 0xff, sizeof(dhcpd_state.netmask));
+	memset(dhcpd_state.gateway, 0xff, sizeof(dhcpd_state.gateway));
+	memset(dhcpd_state.dns1, 0xff, sizeof(dhcpd_state.dns1));
+	memset(dhcpd_state.dns2, 0xff, sizeof(dhcpd_state.dns2));
+	dhcpd_state.lease_time = 65535;
+	send_dhcpd();
+	CHECK(slen <= TCP_OUTBUF_SIZE, "all 32 leases fit the DHCPD response buffer");
+	CHECK(count("\"mac\":") == DHCPD_MAX_LEASES,
+	      "all 32 occupied leases are emitted");
+	CHECK(balanced(), "a full DHCPD lease table is valid JSON");
 }
 
 int main(void)
