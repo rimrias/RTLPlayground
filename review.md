@@ -4,7 +4,8 @@
 
 - 基準: `17502307293adf9ba3c80847f810ccd1b509fdae`
 - レビュー対象: `bb8111ddd4d2594332bf868902ae52be47bfa3d4` (`loopdetect`)
-- 比較範囲: `17502307293adf9ba3c80847f810ccd1b509fdae..loopdetect`
+- 比較範囲:
+  `17502307293adf9ba3c80847f810ccd1b509fdae..bb8111ddd4d2594332bf868902ae52be47bfa3d4`
 - 対象ファイル: 55 files、実装・CLI・Web UI・STP・DHCPD・ビルド配置・テストを確認
 
 ## 指摘事項
