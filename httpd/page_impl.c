@@ -731,7 +731,7 @@ static void dhcpd_json_ip(__xdata uint8_t *ip)
 void send_dhcpd(uint16_t offset)
 {
 	static __xdata uint8_t service[4], pool_start[4], pool_end[4], lease_ip[4];
-	static __xdata uint16_t i, page_end, next_offset;
+	static __xdata uint16_t i, page_end, next_offset, used;
 	static __xdata uint8_t emitted;
 
 	dbg_string("send_dhcpd called\n");
@@ -747,6 +747,7 @@ void send_dhcpd(uint16_t offset)
 		page_end = dhcpd_config.count;
 	next_offset = page_end;
 	emitted = 0;
+	used = dhcpd_lease_count();
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
 	str_code_to_html("{" JSONQUOTE("on") ":");
 	bool_to_json(dhcpd_state.enabled);
@@ -777,7 +778,7 @@ void send_dhcpd(uint16_t offset)
 	itoa16_html(((uint16_t)dhcpd_config.lease_hi << 8)
 		    | dhcpd_config.lease_lo);
 	str_code_to_html("," JSONQUOTE("used") ":");
-	itoa_html(dhcpd_lease_count());
+	itoa_html(used);
 	str_code_to_html("," JSONQUOTE("maximum") ":");
 	itoa_html(DHCPD_MAX_LEASES);
 	str_code_to_html("," JSONQUOTE("offset") ":");
@@ -809,6 +810,8 @@ void send_dhcpd(uint16_t offset)
 		itoa16_html(lease->remaining);
 		char_to_html('}');
 	}
+	if (!offset && emitted >= used)
+		next_offset = 0;
 	str_code_to_html("]," JSONQUOTE("nextOffset") ":");
 	itoa16_html(next_offset < dhcpd_config.count ? next_offset : 0);
 	char_to_html('}');

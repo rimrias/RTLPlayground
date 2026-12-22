@@ -5197,13 +5197,20 @@ function dhcpdServerFields(on) {
 }
 
 function dhcpdRender(s) {
-    var bytes = dhcpBytes(s.settings || ""),
-        vlan,
+    var settings = (s.settings || "").toLowerCase(),
+        hasSettings = /^(?:[0-9a-f]{2}){23,55}$/.test(settings),
+        bytes = hasSettings ? dhcpBytes(settings) : [],
+        structuredService = s.serviceIp && s.serviceIp !== "0.0.0.0"
+            ? s.serviceIp : (S.info.ip_address || ""),
+        service = hasSettings && bytes.slice(4, 8).some(Boolean)
+            ? bytes.slice(4, 8).join(".") : structuredService,
+        vlan = hasSettings ? bytes[0] * 256 + bytes[1]
+            : (s.vlan && +s.vlan !== +S.info.management_vlan ? +s.vlan : 0),
         prefix,
+        poolStart,
+        poolEnd,
         vlans = dhcpServerVlans.slice();
-    if (bytes.length < 23) return;
-    dhcpdStateSettings = (s.settings || "").toLowerCase();
-    vlan = bytes[0] * 256 + bytes[1];
+    dhcpdStateSettings = hasSettings ? settings : "";
     if (vlan && !vlans.includes(vlan)) vlans.push(vlan);
     var select = $("dhcpd-vlan");
     select.replaceChildren(h("option", {
@@ -5217,19 +5224,29 @@ function dhcpdRender(s) {
         }));
     });
     select.value = vlan;
-    var addresses = ["address", "gateway", "dns1", "dns2"].map(function(name, index) {
-        var ip = bytes.slice(4 + index * 4, 8 + index * 4);
-        $("dhcpd-" + name).value = ip.some(Boolean) ? ip.join(".") : "";
-        return $("dhcpd-" + name).value;
+    $("dhcpd-address").value = hasSettings ? (bytes.slice(4, 8).some(Boolean) ? service : "")
+        : (service === S.info.ip_address ? "" : service);
+    ["gateway", "dns1", "dns2"].forEach(function(name, index) {
+        var structured = [s.gateway, s.dns1, s.dns2][index],
+            ip = hasSettings ? bytes.slice(8 + index * 4, 12 + index * 4) : null;
+        $("dhcpd-" + name).value = hasSettings
+            ? (ip.some(Boolean) ? ip.join(".") : "")
+            : (structured && structured !== "0.0.0.0" ? structured : "");
     });
-    prefix = (addresses[0] || S.info.ip_address).split(".").slice(0, 3).join(".") + ".";
-    $("dhcpd-first").value = prefix + bytes[20];
-    $("dhcpd-last").value = prefix + (bytes[20] + bytes[21] - 1);
-    $("dhcpd-lease").value = bytes[2] * 256 + bytes[3];
-    $("dhcpd-option-mode").value = bytes[22];
-    $("dhcpd-option-value").value = bytes[22] === 2
-        ? String.fromCharCode.apply(null, bytes.slice(23))
-        : dhcpHex(bytes.slice(23));
+    prefix = (service || S.info.ip_address || s.poolStart || "0.0.0.0")
+        .split(".").slice(0, 3).join(".") + ".";
+    poolStart = hasSettings ? prefix + bytes[20] : (s.poolStart || prefix + "100");
+    poolEnd = hasSettings ? prefix + (bytes[20] + bytes[21] - 1)
+        : (s.poolEnd || prefix + "107");
+    $("dhcpd-first").value = poolStart;
+    $("dhcpd-last").value = poolEnd;
+    $("dhcpd-lease").value = hasSettings
+        ? bytes[2] * 256 + bytes[3] : (s.leaseTime || 3600);
+    $("dhcpd-option-mode").value = hasSettings ? bytes[22] : 0;
+    $("dhcpd-option-value").value = hasSettings
+        ? (bytes[22] === 2
+            ? String.fromCharCode.apply(null, bytes.slice(23))
+            : dhcpHex(bytes.slice(23))) : "";
     $("dhcpd-on").checked = !!s.on;
     $("dhcpd-controls").dataset.on = s.on ? "1" : "";
     dhcpdServerFields(s.on);
@@ -5239,16 +5256,8 @@ function dhcpdRender(s) {
 function dhcpdLoad() {
     var first = null,
         leases = [];
-    function loadPage(offset) {
-        return getJSON("/dhcpd.json" + (offset ? "?offset=" + offset : "")).then(function(s) {
-            if (!first) first = s;
-            leases = leases.concat(s.leases || []);
-            return s.nextOffset ? loadPage(s.nextOffset) : first;
-        });
-    }
-    return loadPage(0).then(function(s) {
-        if (!$("dhcpd-card").dataset.dirty)
-            dhcpdRender(s);
+
+    function renderLeases() {
         var tb = $("dhcpd-table").tBodies[0];
         tb.innerHTML = "";
         leases.forEach(function(l) {
@@ -5265,8 +5274,25 @@ function dhcpdLoad() {
                 }
             }));
         });
-        return s;
-    });
+    }
+
+    function loadPage(offset) {
+        return getJSON("/dhcpd.json" + (offset ? "?offset=" + offset : "")).then(function(s) {
+            if (!first) {
+                first = s;
+                if (!$("dhcpd-card").dataset.dirty)
+                    dhcpdRender(s);
+                else
+                    $("dhcpd-controls").disabled = false;
+            }
+            leases = leases.concat(s.leases || []);
+            renderLeases();
+            if (leases.length >= +first.used || !s.nextOffset || s.nextOffset <= offset)
+                return first;
+            return loadPage(s.nextOffset);
+        });
+    }
+    return loadPage(0);
 }
 
 DHCPD_INPUT_IDS.forEach(function(id) {

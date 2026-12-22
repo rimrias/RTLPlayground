@@ -315,6 +315,8 @@ static void t_dhcpd(void)
 	      "lease state and remaining time are emitted");
 	CHECK(has("\"used\":2") && has("\"state\":\"declined\"") && has("\"remaining\":300"),
 	      "declined addresses are included in occupied lease reporting");
+	CHECK(has("\"nextOffset\":0"),
+	      "the first page ends pagination when all occupied leases were emitted");
 	CHECK(balanced(), "valid JSON");
 
 	memset(&dhcpd_state.leases, 0, sizeof(dhcpd_state.leases));
