@@ -63,6 +63,7 @@ static void reset(void)
 	uint8_t host[4] = { 192, 168, 2, 2 };
 	uint8_t mask[4] = { 255, 255, 255, 0 };
 	uint8_t gw[4] = { 192, 168, 2, 1 };
+	memset(&dhcpd_state, 0xa5, sizeof(dhcpd_state));
 	memcpy((uint8_t *)uip_hostaddr, host, 4);
 	memcpy((uint8_t *)uip_netmask, mask, 4);
 	memcpy((uint8_t *)uip_draddr, gw, 4);
@@ -134,6 +135,8 @@ int main(void)
 	reset();
 	CHECK(!dhcpd_output_unicast,
 	      "DHCPD initialization clears stale unicast output state");
+	CHECK(!dhcpd_state.conn && !dhcpd_lease_count(),
+	      "DHCPD initialization clears the complete state object");
 	{
 		uint8_t invalid_mask[4] = { 255, 0, 255, 0 };
 		CHECK(!dhcpd_netmask_set(invalid_mask),
