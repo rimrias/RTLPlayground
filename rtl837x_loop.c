@@ -252,6 +252,7 @@ bool loop_set_backend(enum loop_backend backend) __banked
 	static __xdata uint32_t ctrl;
 	static __xdata bool was_enabled;
 	static __xdata uint16_t saved_probe_ports;
+	static __xdata enum loop_backend previous_backend;
 
 	if (backend != LOOP_BACKEND_SOFTWARE && backend != LOOP_BACKEND_ASIC_RLDP)
 		return false;
@@ -261,6 +262,7 @@ bool loop_set_backend(enum loop_backend backend) __banked
 		return true;
 	was_enabled = loop_enabled;
 	saved_probe_ports = loop_probe_ports;
+	previous_backend = loop_backend;
 	if (backend == LOOP_BACKEND_ASIC_RLDP && was_enabled && stp_enabled)
 		return false;
 	if (backend == LOOP_BACKEND_ASIC_RLDP
@@ -270,19 +272,19 @@ bool loop_set_backend(enum loop_backend backend) __banked
 	if (loop_enabled && !loop_set_enabled(false))
 		return false;
 	if (loop_blocked_ports && !loop_clear_all())
-		return false;
+		goto restore_backend;
 	if (backend == LOOP_BACKEND_ASIC_RLDP
 	    && (loop_reg_get(RTL837X_RLDP_STATUS)
 		|| (loop_reg_get(RTL837X_RLDP_CTRL)
 		    & BITU16(RLDP_ENABLE_BIT))))
-		return false;
+		goto restore_backend;
 
 	if (loop_backend == LOOP_BACKEND_ASIC_RLDP) {
 		ctrl = loop_reg_get(RTL837X_RLDP_CTRL);
 		loop_reg_set(RTL837X_RLDP_CTRL,
 		    ctrl & ~((uint32_t)BITU16(RLPP_ENABLE_BIT)));
 		if (loop_reg_get(RTL837X_RLDP_CTRL) & BITU16(RLPP_ENABLE_BIT))
-			return false;
+			goto restore_backend;
 	}
 	if (backend == LOOP_BACKEND_ASIC_RLDP) {
 		loop_reg_set(RTL837X_RLDP_TX_PORT_MASK,
@@ -291,7 +293,7 @@ bool loop_set_backend(enum loop_backend backend) __banked
 		    | saved_probe_ports);
 		if ((loop_reg_get(RTL837X_RLDP_TX_PORT_MASK)
 		    & loop_asic_user_mask()) != saved_probe_ports)
-			return false;
+			goto restore_backend;
 	}
 	loop_reconfigure();
 	loop_backend = backend;
@@ -310,7 +312,33 @@ bool loop_set_backend(enum loop_backend backend) __banked
 		loop_software_remaining_s = loop_interval_s;
 		timer_set(&loop_second_timer, SYS_TICK_HZ);
 	}
-	return !was_enabled || loop_set_enabled(true);
+	if (!was_enabled || loop_set_enabled(true))
+		return true;
+
+	if (backend == LOOP_BACKEND_ASIC_RLDP) {
+		ctrl = loop_reg_get(RTL837X_RLDP_CTRL);
+		loop_reg_set(RTL837X_RLDP_CTRL,
+		    ctrl & ~((uint32_t)(BITU16(RLDP_ENABLE_BIT)
+					| BITU16(RLPP_ENABLE_BIT))));
+	}
+	loop_backend = previous_backend;
+	loop_fdb_trapped = false;
+	loop_probe_ports = saved_probe_ports & loop_asic_user_mask();
+	loop_last_tx_port = 0xff;
+	loop_last_rx_port = 0xff;
+	loop_asic_status = 0;
+	if (previous_backend == LOOP_BACKEND_ASIC_RLDP) {
+		timer_set(&loop_timer, LOOP_ASIC_POLL_TICKS);
+	} else {
+		loop_new_token();
+		loop_software_remaining_s = loop_interval_s;
+		timer_set(&loop_second_timer, SYS_TICK_HZ);
+	}
+
+restore_backend:
+	if (was_enabled)
+		loop_set_enabled(true);
+	return false;
 }
 
 bool loop_set_enabled(bool enabled) __banked __reentrant

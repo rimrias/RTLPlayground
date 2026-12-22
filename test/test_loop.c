@@ -37,9 +37,13 @@ static uint32_t random_serial;
 static uint8_t random_token[LOOP_TOKEN_LENGTH];
 static uint16_t phy_admin_calls;
 static bool phy_admin_enabled;
+static uint8_t sfp_port;
 
 uint16_t port_link_mask(void) { return links; }
-enum sds_type port_to_sds_usage(uint8_t port) { (void)port; return SDS_EPHY; }
+enum sds_type port_to_sds_usage(uint8_t port)
+{
+	return port == sfp_port ? SDS_SFP : SDS_EPHY;
+}
 bool phy_admin_set(uint8_t port, bool enabled)
 {
 	(void)port;
@@ -124,6 +128,7 @@ static void reset(void)
 	random_serial = 0;
 	phy_admin_calls = 0;
 	phy_admin_enabled = true;
+	sfp_port = 0xff;
 	stp_enabled = false;
 	loop_init();
 	loop_set_backend(LOOP_BACKEND_SOFTWARE);
@@ -366,6 +371,21 @@ int main(void)
 
 	loop_set_backend(LOOP_BACKEND_ASIC_RLDP);
 	loop_set_enabled(true);
+	sfp_port = 4;
+	hw_reg_set(RTL837X_RLDP_STATUS, PORT_BIT(4));
+	ticks += SYS_TICK_HZ / 10;
+	loop_tick();
+	CHECK(!loop_set_backend(LOOP_BACKEND_SOFTWARE)
+	      && loop_backend == LOOP_BACKEND_ASIC_RLDP && loop_enabled
+	      && (loop_blocked_ports & PORT_BIT(4))
+	      && (hw_reg_get(RTL837X_RLDP_CTRL)
+		  & (BITU16(RLDP_ENABLE_BIT) | BITU16(RLPP_ENABLE_BIT)))
+		 == (BITU16(RLDP_ENABLE_BIT) | BITU16(RLPP_ENABLE_BIT)),
+	      "a failed switch restores the enabled ASIC backend");
+	sfp_port = 0xff;
+	hw_reg_set(RTL837X_RLDP_STATUS, 0);
+	ticks += SYS_TICK_HZ / 10;
+	loop_tick();
 	hw_reg_set(RTL837X_RLDP_STATUS, PORT_BIT(4));
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
