@@ -352,6 +352,15 @@ var LANG = {
         dhcpd_note: "Use any range from .1 through .254 in the /24. The server and gateway addresses are reserved. Blank gateway and DNS 1 inherit the system settings.",
         dhcpd_client_note: "Switch management addressing to Static to enable the DHCP server.",
         dhcpd_pool_error: "Enter a valid range with at least one usable address within the server /24.",
+        dhcpd_ip_field_error: "Enter a valid unicast IPv4 address.",
+        dhcpd_service_error: "The server IP must be a usable address with host octet 1-254.",
+        dhcpd_pool_format_error: "Pool start and end must be valid IPv4 addresses.",
+        dhcpd_pool_subnet_error: "Pool start and end must be in the same /24 as the server IP.",
+        dhcpd_pool_order_error: "Pool end must not be lower than pool start.",
+        dhcpd_pool_reserved_error: "The pool must leave at least one address available after the server and gateway.",
+        dhcpd_gateway_field_error: "Gateway must be a usable unicast address in the server /24 and differ from the server IP.",
+        dhcpd_gateway_lease_error: "The gateway is currently bound or declined; clear that lease before using it.",
+        dhcpd_lease_field_error: "Lease time must be an integer from 1 through 65535 seconds.",
         sy_time: "Time",
         sy_ntp: "NTP",
         sy_ntpsrv: "NTP server",
@@ -679,6 +688,15 @@ var LANG = {
         dhcpd_note: "/24内の.1〜.254から範囲を指定できます。サーバーとゲートウェイは自動的に除外されます。空欄のゲートウェイとDNS 1はシステム設定を継承します。",
         dhcpd_client_note: "DHCPサーバーを有効にするには管理IPを静的設定へ切り替えてください。",
         dhcpd_pool_error: "サーバーと同じ/24内で、利用可能なアドレスが1つ以上ある範囲を入力してください。",
+        dhcpd_ip_field_error: "有効なユニキャストIPv4アドレスを入力してください。",
+        dhcpd_service_error: "サーバーIPはホスト部1〜254の使用可能なアドレスにしてください。",
+        dhcpd_pool_format_error: "プール開始・終了には有効なIPv4アドレスを入力してください。",
+        dhcpd_pool_subnet_error: "プール開始・終了はサーバーIPと同じ/24内にしてください。",
+        dhcpd_pool_order_error: "プール終了は開始アドレス以上にしてください。",
+        dhcpd_pool_reserved_error: "サーバーIPとゲートウェイを除いても1つ以上の配布可能アドレスが必要です。",
+        dhcpd_gateway_field_error: "ゲートウェイはサーバーと同じ/24内の使用可能なユニキャストIPにし、サーバーIPとは異なる値を指定してください。",
+        dhcpd_gateway_lease_error: "ゲートウェイ候補は現在BOUNDまたはDECLINEDです。先に対象リースをクリアしてください。",
+        dhcpd_lease_field_error: "リース時間は1〜65535秒の整数で指定してください。",
         sy_mode: "アドレス設定",
         sy_static: "静的",
         sy_dhcp_t: "DHCP でアドレスを取得",
@@ -5204,6 +5222,7 @@ $("sy-sesstmo").addEventListener("change", function() {
 var dhcpServerVlans = [];
 var dhcpdStateSettings = "";
 var dhcpdRevision = 0;
+var dhcpdKnownLeases = [];
 var DHCPD_INPUT_IDS = ["dhcpd-on", "dhcpd-vlan", "dhcpd-address", "dhcpd-first",
     "dhcpd-last", "dhcpd-gateway", "dhcpd-dns1", "dhcpd-dns2", "dhcpd-lease",
     "dhcpd-option-mode", "dhcpd-option-value"
@@ -5236,14 +5255,174 @@ function dhcpdServerFields(on) {
     $("dhcpd-option-value").maxLength = mode === 2 ? 32 : 64;
 }
 
+function dhcpdClearValidation() {
+    DHCPD_INPUT_IDS.forEach(function(id) {
+        $(id).removeAttribute("aria-invalid");
+        $(id).removeAttribute("title");
+        $(id).removeAttribute("aria-describedby");
+    });
+    $("dhcpd-error").textContent = "";
+    $("dhcpd-error").classList.remove("show");
+}
+
+function dhcpdValidationError(ids, message, notify) {
+    ids.forEach(function(id) {
+        $(id).setAttribute("aria-invalid", "true");
+        $(id).setAttribute("aria-describedby", "dhcpd-error");
+        $(id).title = message;
+    });
+    $("dhcpd-error").textContent = message;
+    $("dhcpd-error").classList.add("show");
+    if (notify !== false) toast(message, "err");
+    return null;
+}
+
+function dhcpdIpParts(value) {
+    if (!okIp(value)) return null;
+    return value.split(".").map(Number);
+}
+
+function dhcpdIpIsUnicast(parts) {
+    return parts && parts[0] > 0 && parts[0] < 224 && parts[3] > 0 && parts[3] < 255;
+}
+
+function dhcpdSame24(a, b) {
+    return a && b && a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+}
+
+function dhcpdIpEqual(a, b) {
+    return a && b && a.every(function(part, index) {
+        return part === b[index];
+    });
+}
+
+function dhcpdValidate() {
+    var vlan = +$("dhcpd-vlan").value,
+        management = +S.info.management_vlan,
+        addressText = $("dhcpd-address").value.trim(),
+        firstText = $("dhcpd-first").value.trim(),
+        lastText = $("dhcpd-last").value.trim(),
+        gatewayText = $("dhcpd-gateway").value.trim(),
+        dns1Text = $("dhcpd-dns1").value.trim(),
+        dns2Text = $("dhcpd-dns2").value.trim(),
+        lease = $("dhcpd-lease").valueAsNumber,
+        service = dhcpdIpParts((!vlan || vlan === management)
+            ? S.info.ip_address : (addressText || S.info.ip_address)),
+        first = dhcpdIpParts(firstText),
+        last = dhcpdIpParts(lastText),
+        gateway = gatewayText && gatewayText !== "0.0.0.0"
+            ? dhcpdIpParts(gatewayText) : null,
+        dns1 = dns1Text && dns1Text !== "0.0.0.0" ? dhcpdIpParts(dns1Text) : null,
+        dns2 = dns2Text && dns2Text !== "0.0.0.0" ? dhcpdIpParts(dns2Text) : null,
+        routerText = gatewayText && gatewayText !== "0.0.0.0"
+            ? gatewayText : S.info.ip_gateway,
+        router = routerText && routerText !== "0.0.0.0"
+            ? dhcpdIpParts(routerText) : null;
+
+    dhcpdClearValidation();
+    if (S.info.ip_netmask !== "255.255.255.0")
+        return dhcpdValidationError(
+            ["dhcpd-first", "dhcpd-last", "dhcpd-gateway"],
+            t("dhcpd_pool_error"));
+    if (!dhcpdIpIsUnicast(service))
+        return dhcpdValidationError(
+            [addressText ? "dhcpd-address" : "dhcpd-vlan"],
+            t("dhcpd_service_error"));
+    if (!first || !last)
+        return dhcpdValidationError(
+            ["dhcpd-first", "dhcpd-last"],
+            t("dhcpd_pool_format_error"));
+    if (!dhcpdIpIsUnicast(first) || !dhcpdIpIsUnicast(last))
+        return dhcpdValidationError(
+            [!dhcpdIpIsUnicast(first) ? "dhcpd-first" : "dhcpd-last"],
+            t("dhcpd_ip_field_error"));
+    if (!dhcpdSame24(first, service) || !dhcpdSame24(last, service))
+        return dhcpdValidationError(
+            ["dhcpd-first", "dhcpd-last", addressText ? "dhcpd-address" : "dhcpd-vlan"],
+            t("dhcpd_pool_subnet_error"));
+    if (first[3] > last[3])
+        return dhcpdValidationError(
+            ["dhcpd-first", "dhcpd-last"],
+            t("dhcpd_pool_order_error"));
+    if (gatewayText && gatewayText !== "0.0.0.0"
+            && (!dhcpdIpIsUnicast(gateway) || !dhcpdSame24(gateway, service)
+                || dhcpdIpEqual(gateway, service)))
+        return dhcpdValidationError(
+            ["dhcpd-gateway"],
+            t("dhcpd_gateway_field_error"));
+    if ((dns1Text && dns1Text !== "0.0.0.0" && !dhcpdIpIsUnicast(dns1))
+            || (dns2Text && dns2Text !== "0.0.0.0" && !dhcpdIpIsUnicast(dns2)))
+        return dhcpdValidationError(
+            [dns1Text && !dhcpdIpIsUnicast(dns1) ? "dhcpd-dns1" : "dhcpd-dns2"],
+            t("dhcpd_ip_field_error"));
+    if (!Number.isInteger(lease) || lease < 1 || lease > 65535)
+        return dhcpdValidationError(
+            ["dhcpd-lease"],
+            t("dhcpd_lease_field_error"));
+
+    var usable = last[3] - first[3] + 1;
+    if (service[3] >= first[3] && service[3] <= last[3])
+        usable--;
+    if (router && dhcpdSame24(router, service)
+            && !dhcpdIpEqual(router, service)
+            && router[3] >= first[3] && router[3] <= last[3])
+        usable--;
+    if (usable < 1)
+        return dhcpdValidationError(
+            ["dhcpd-first", "dhcpd-last", "dhcpd-gateway"],
+            t("dhcpd_pool_reserved_error"));
+    if (router) {
+        var blocked = dhcpdKnownLeases.some(function(lease) {
+            return lease.ip === router.join(".")
+                && (lease.state === "bound" || lease.state === "declined");
+        });
+        if (blocked)
+            return dhcpdValidationError(
+                ["dhcpd-gateway"],
+                t("dhcpd_gateway_lease_error"));
+    }
+
+    var mode = +$("dhcpd-option-mode").value,
+        option = $("dhcpd-option-value").value,
+        normalizedOption = mode === 1 ? option.replace(/\s+/g, "") : option;
+    if ((mode === 1 && !/^(?:[0-9a-f]{2}){1,32}$/i.test(normalizedOption))
+            || (mode === 2 && !/^[ -~]{1,32}$/.test(option)))
+        return dhcpdValidationError(
+            ["dhcpd-option-mode", "dhcpd-option-value"],
+            t("dhcpd_option_error"));
+
+    return {
+        vlan: vlan,
+        address: vlan && vlan !== management ? addressText : "",
+        gateway: gatewayText,
+        dns1: dns1Text,
+        dns2: dns2Text,
+        first: firstText,
+        last: lastText,
+        start: first[3],
+        end: last[3],
+        lease: lease,
+        mode: mode,
+        option: normalizedOption
+    };
+}
+
 function dhcpdRender(s) {
-    var bytes = dhcpBytes(s.settings || ""),
-        vlan,
+    dhcpdClearValidation();
+    var settings = (s.settings || "").toLowerCase(),
+        hasSettings = /^(?:[0-9a-f]{2}){23,55}$/.test(settings),
+        bytes = hasSettings ? dhcpBytes(settings) : [],
+        structuredService = s.serviceIp && s.serviceIp !== "0.0.0.0"
+            ? s.serviceIp : (S.info.ip_address || ""),
+        service = hasSettings && bytes.slice(4, 8).some(Boolean)
+            ? bytes.slice(4, 8).join(".") : structuredService,
+        vlan = hasSettings ? bytes[0] * 256 + bytes[1]
+            : (s.vlan && +s.vlan !== +S.info.management_vlan ? +s.vlan : 0),
         prefix,
+        poolStart,
+        poolEnd,
         vlans = dhcpServerVlans.slice();
-    if (bytes.length < 23) return;
-    dhcpdStateSettings = (s.settings || "").toLowerCase();
-    vlan = bytes[0] * 256 + bytes[1];
+    dhcpdStateSettings = hasSettings ? settings : "";
     if (vlan && !vlans.includes(vlan)) vlans.push(vlan);
     var select = $("dhcpd-vlan");
     select.replaceChildren(h("option", {
@@ -5257,19 +5436,29 @@ function dhcpdRender(s) {
         }));
     });
     select.value = vlan;
-    var addresses = ["address", "gateway", "dns1", "dns2"].map(function(name, index) {
-        var ip = bytes.slice(4 + index * 4, 8 + index * 4);
-        $("dhcpd-" + name).value = ip.some(Boolean) ? ip.join(".") : "";
-        return $("dhcpd-" + name).value;
+    $("dhcpd-address").value = hasSettings ? (bytes.slice(4, 8).some(Boolean) ? service : "")
+        : (service === S.info.ip_address ? "" : service);
+    ["gateway", "dns1", "dns2"].forEach(function(name, index) {
+        var structured = [s.gateway, s.dns1, s.dns2][index],
+            ip = hasSettings ? bytes.slice(8 + index * 4, 12 + index * 4) : null;
+        $("dhcpd-" + name).value = hasSettings
+            ? (ip.some(Boolean) ? ip.join(".") : "")
+            : (structured && structured !== "0.0.0.0" ? structured : "");
     });
-    prefix = (addresses[0] || S.info.ip_address).split(".").slice(0, 3).join(".") + ".";
-    $("dhcpd-first").value = prefix + bytes[20];
-    $("dhcpd-last").value = prefix + (bytes[20] + bytes[21] - 1);
-    $("dhcpd-lease").value = bytes[2] * 256 + bytes[3];
-    $("dhcpd-option-mode").value = bytes[22];
-    $("dhcpd-option-value").value = bytes[22] === 2
-        ? String.fromCharCode.apply(null, bytes.slice(23))
-        : dhcpHex(bytes.slice(23));
+    prefix = (service || S.info.ip_address || s.poolStart || "0.0.0.0")
+        .split(".").slice(0, 3).join(".") + ".";
+    poolStart = hasSettings ? prefix + bytes[20] : (s.poolStart || prefix + "100");
+    poolEnd = hasSettings ? prefix + (bytes[20] + bytes[21] - 1)
+        : (s.poolEnd || prefix + "107");
+    $("dhcpd-first").value = poolStart;
+    $("dhcpd-last").value = poolEnd;
+    $("dhcpd-lease").value = hasSettings
+        ? bytes[2] * 256 + bytes[3] : (s.leaseTime || 3600);
+    $("dhcpd-option-mode").value = hasSettings ? bytes[22] : 0;
+    $("dhcpd-option-value").value = hasSettings
+        ? (bytes[22] === 2
+            ? String.fromCharCode.apply(null, bytes.slice(23))
+            : dhcpHex(bytes.slice(23))) : "";
     $("dhcpd-on").checked = !!s.on;
     $("dhcpd-controls").dataset.on = s.on ? "1" : "";
     dhcpdServerFields(s.on);
@@ -5279,16 +5468,8 @@ function dhcpdRender(s) {
 function dhcpdLoad() {
     var first = null,
         leases = [];
-    function loadPage(offset) {
-        return getJSON("/dhcpd.json" + (offset ? "?offset=" + offset : "")).then(function(s) {
-            if (!first) first = s;
-            leases = leases.concat(s.leases || []);
-            return s.nextOffset ? loadPage(s.nextOffset) : first;
-        });
-    }
-    return loadPage(0).then(function(s) {
-        if (!$("dhcpd-card").dataset.dirty)
-            dhcpdRender(s);
+
+    function renderLeases() {
         var tb = $("dhcpd-table").tBodies[0];
         tb.innerHTML = "";
         leases.forEach(function(l) {
@@ -5305,17 +5486,37 @@ function dhcpdLoad() {
                 }
             }));
         });
-        return s;
-    });
+    }
+
+    function loadPage(offset) {
+        return getJSON("/dhcpd.json" + (offset ? "?offset=" + offset : "")).then(function(s) {
+            if (!first) {
+                first = s;
+                if (!$("dhcpd-card").dataset.dirty)
+                    dhcpdRender(s);
+                else
+                    $("dhcpd-controls").disabled = false;
+            }
+            leases = leases.concat(s.leases || []);
+            dhcpdKnownLeases = leases.slice();
+            renderLeases();
+            if (leases.length >= +first.used || !s.nextOffset || s.nextOffset <= offset)
+                return first;
+            return loadPage(s.nextOffset);
+        });
+    }
+    return loadPage(0);
 }
 
 DHCPD_INPUT_IDS.forEach(function(id) {
     $(id).addEventListener("change", function() {
         dhcpdRevision++;
+        dhcpdClearValidation();
         $("dhcpd-card").dataset.dirty = "1";
     });
     $(id).addEventListener("input", function() {
         dhcpdRevision++;
+        dhcpdClearValidation();
         $("dhcpd-card").dataset.dirty = "1";
     });
 });
@@ -5329,54 +5530,19 @@ $("dhcpd-option-mode").addEventListener("change", function() {
 });
 
 $("dhcpd-apply").addEventListener("click", function() {
+    var values = dhcpdValidate();
+    if (!values) return;
     var enabled = $("dhcpd-on").checked,
-        vlan = +$("dhcpd-vlan").value,
-        management = +S.info.management_vlan,
-        first = $("dhcpd-first").value.trim(),
-        last = $("dhcpd-last").value.trim(),
-        lease = $("dhcpd-lease").valueAsNumber,
-        fields = ["address", "gateway", "dns1", "dns2"].map(function(name) {
-            return $("dhcpd-" + name).value.trim();
-        });
-    if (!vlan || vlan === management) fields[0] = "";
-    var server = fields[0] || S.info.ip_address,
-        prefix = server.split(".").slice(0, 3).join("."),
-        start = +first.split(".")[3],
-        end = +last.split(".")[3],
-        router = fields[1] || S.info.ip_gateway,
-        usable = end - start + 1;
-    if (+server.split(".")[3] >= start && +server.split(".")[3] <= end)
-        usable--;
-    if (router && router.split(".").slice(0, 3).join(".") === prefix
-            && +router.split(".")[3] >= start && +router.split(".")[3] <= end
-            && router !== server)
-        usable--;
-    if (S.info.ip_netmask !== "255.255.255.0"
-            || fields.some(function(ip) { return ip && !okIp(ip); })
-            || !okIp(first) || !okIp(last)
-            || first.split(".").slice(0, 3).join(".") !== prefix
-            || last.split(".").slice(0, 3).join(".") !== prefix
-            || start < 1 || end > 254 || end < start || usable < 1
-            || !Number.isInteger(lease) || lease < 1 || lease > 65535) {
-        toast(t("dhcpd_pool_error"), "err");
-        return;
-    }
-    var mode = +$("dhcpd-option-mode").value,
-        value = $("dhcpd-option-value").value;
-    if (mode === 1) value = value.replace(/\s+/g, "");
-    if ((mode === 1 && !/^(?:[0-9a-f]{2}){1,32}$/i.test(value))
-            || (mode === 2 && !/^[ -~]{1,32}$/.test(value))) {
-        toast(t("dhcpd_option_error"), "err");
-        return;
-    }
-    var bytes = [vlan >> 8, vlan & 255, lease >> 8, lease & 255];
+        fields = [values.address, values.gateway, values.dns1, values.dns2],
+        bytes = [values.vlan >> 8, values.vlan & 255,
+            values.lease >> 8, values.lease & 255];
     fields.forEach(function(ip) {
         bytes = bytes.concat((ip || "0.0.0.0").split(".").map(Number));
     });
-    bytes.push(start, end - start + 1, mode);
-    if (mode === 1) bytes = bytes.concat(dhcpBytes(value));
-    if (mode === 2)
-        bytes = bytes.concat(Array.from(value, function(ch) {
+    bytes.push(values.start, values.end - values.start + 1, values.mode);
+    if (values.mode === 1) bytes = bytes.concat(dhcpBytes(values.option));
+    if (values.mode === 2)
+        bytes = bytes.concat(Array.from(values.option, function(ch) {
             return ch.charCodeAt(0);
         }));
     var config = dhcpHex(bytes),
@@ -5411,7 +5577,11 @@ $("dhcpd-apply").addEventListener("click", function() {
         });
     }, function(error) {
         releaseApply();
-        toast(error.message || t("dhcpd_pool_error"), "err");
+        var message = error.message || t("dhcpd_pool_error"),
+            invalid = DHCPD_INPUT_IDS.filter(function(id) {
+                return id !== "dhcpd-on" && id !== "dhcpd-vlan";
+            });
+        dhcpdValidationError(invalid, message, false);
         $("dhcpd-card").dataset.dirty = "1";
     });
 });

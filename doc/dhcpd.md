@@ -70,6 +70,21 @@ gateway, two DNS servers, lease duration, and Option 43.
 - If the selected VLAN is the management VLAN, the service IP must equal the
   management IP.
 
+The Web UI validates the complete form before sending a command:
+
+- pool and server addresses must be usable IPv4 addresses in the same `/24`;
+- pool order, `.1` through `.254` bounds, and at least one usable address;
+- explicit gateway syntax, `/24`, service-IP equality, and existing BOUND or
+  DECLINED lease collisions;
+- DNS syntax;
+- lease duration 1 through 65535 seconds;
+- Option 43 HEX or printable-ASCII length of 1 through 32 bytes.
+
+Rejected inputs receive a field error, red field highlighting, and an inline
+explanation. Invalid input is not sent to `/cmd`. Editing the affected field
+clears its stale error. The firmware still validates the encoded command and
+preserves the previous runtime settings when it rejects a request.
+
 The VLAN, service IP, and pool cannot be changed while DHCPD is running.
 Stop DHCPD before changing them.
 

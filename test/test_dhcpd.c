@@ -255,6 +255,85 @@ int main(void)
 	CHECK(dhcpd_lease_set(1) && dhcpd_lease_set(65535)
 	      && !dhcpd_lease_set(0) && !dhcpd_lease_set(65536),
 	      "DHCPD accepts the reference 1-65535 second lease range");
+	{
+		static const char valid[] =
+			"00000e1000000000000000000000000000000000016400";
+		char candidate[sizeof(valid) + 2];
+		struct dhcpd_config original;
+		uint8_t i;
+
+		CHECK(dhcpd_configure((const uint8_t *)valid),
+		      "the full encoded DHCPD settings format is accepted");
+		memcpy(&original, &dhcpd_config, sizeof(original));
+
+		strcpy(candidate, valid); candidate[4] = '0'; candidate[5] = '0';
+		candidate[6] = '0'; candidate[7] = '0';
+		CHECK(!dhcpd_configure((const uint8_t *)candidate)
+		      && !memcmp(&original, &dhcpd_config, sizeof(original)),
+		      "zero lease time is rejected without changing settings");
+
+		strcpy(candidate, valid); candidate[40] = '0'; candidate[41] = '0';
+		CHECK(!dhcpd_configure((const uint8_t *)candidate)
+		      && !memcmp(&original, &dhcpd_config, sizeof(original)),
+		      "pool host zero is rejected atomically");
+
+		strcpy(candidate, valid); candidate[42] = '0'; candidate[43] = '0';
+		CHECK(!dhcpd_configure((const uint8_t *)candidate)
+		      && !memcmp(&original, &dhcpd_config, sizeof(original)),
+		      "pool count zero is rejected atomically");
+
+		strcpy(candidate, valid); candidate[40] = '0'; candidate[41] = '2';
+		candidate[42] = '0'; candidate[43] = '1';
+		CHECK(!dhcpd_configure((const uint8_t *)candidate)
+		      && !memcmp(&original, &dhcpd_config, sizeof(original)),
+		      "a pool containing only the service address is rejected atomically");
+
+		strcpy(candidate, valid);
+		memcpy(candidate + 16, "c0a80b01", 8);
+		CHECK(!dhcpd_configure((const uint8_t *)candidate)
+		      && !memcmp(&original, &dhcpd_config, sizeof(original)),
+		      "a gateway outside the service /24 is rejected atomically");
+
+		strcpy(candidate, valid);
+		memcpy(candidate + 16, "c0a80202", 8);
+		CHECK(!dhcpd_configure((const uint8_t *)candidate)
+		      && !memcmp(&original, &dhcpd_config, sizeof(original)),
+		      "a gateway equal to the service address is rejected atomically");
+
+		strcpy(candidate, valid);
+		candidate[44] = '0'; candidate[45] = '3';
+		CHECK(!dhcpd_configure((const uint8_t *)candidate)
+		      && !memcmp(&original, &dhcpd_config, sizeof(original)),
+		      "an unknown Option 43 mode is rejected atomically");
+
+		strcpy(candidate, valid);
+		candidate[44] = '0'; candidate[45] = '1';
+		CHECK(!dhcpd_configure((const uint8_t *)candidate)
+		      && !memcmp(&original, &dhcpd_config, sizeof(original)),
+		      "Option 43 mode without data is rejected atomically");
+
+		strcpy(candidate, valid);
+		candidate[44] = '0'; candidate[45] = '2';
+		candidate[46] = '0'; candidate[47] = '0'; candidate[48] = 0;
+		CHECK(!dhcpd_configure((const uint8_t *)candidate)
+		      && !memcmp(&original, &dhcpd_config, sizeof(original)),
+		      "non-printable ASCII Option 43 is rejected atomically");
+
+		strcpy(candidate, valid);
+		candidate[0] = '0'; candidate[1] = 'f';
+		candidate[2] = 'f'; candidate[3] = 'f';
+		CHECK(!dhcpd_configure((const uint8_t *)candidate)
+		      && !memcmp(&original, &dhcpd_config, sizeof(original)),
+		      "VLAN 4095 is rejected atomically");
+
+		CHECK(dhcpd_start(), "the server starts from valid encoded settings");
+		strcpy(candidate, valid);
+		candidate[42] = '0'; candidate[43] = '8';
+		for (i = 0; i < 32; i++)
+			CHECK(!dhcpd_configure((const uint8_t *)candidate)
+			      && !memcmp(&original, &dhcpd_config, sizeof(original)),
+			      "repeated running-pool changes are rejected without state damage");
+	}
 
 	{
 		uint8_t configured_host[4] = { 192, 168, 10, 247 };
@@ -489,6 +568,38 @@ int main(void)
 		      && dhcpd_state.leases[0].state == DHCPD_LEASE_FREE,
 		      "lease indices beyond signed 8-bit range remain valid");
 	}
+
+	reset();
+	start[3] = 100;
+	end[3] = 101;
+	CHECK(dhcpd_pool_set(start, end) && dhcpd_start(),
+	      "server starts before management gateway collision test");
+	request(1, mac, 0);
+	request(3, mac, start);
+	CHECK(dhcpd_state.leases[0].state == DHCPD_LEASE_BOUND,
+	      "the pool address is bound before stopping");
+	dhcpd_stop();
+	memcpy((uint8_t *)uip_draddr, start, 4);
+	CHECK(!dhcpd_start() && !dhcpd_state.enabled
+	      && dhcpd_state.leases[0].state == DHCPD_LEASE_BOUND,
+	      "a management gateway moved onto a bound lease blocks DHCPD restart");
+	CHECK(!memcmp((uint8_t *)uip_draddr, start, 4),
+	      "a rejected restart does not alter the management gateway");
+
+	reset();
+	start[3] = 100;
+	end[3] = 101;
+	CHECK(dhcpd_pool_set(start, end) && dhcpd_start(),
+	      "server starts before management gateway offer test");
+	request(1, mac, 0);
+	CHECK(dhcpd_state.leases[0].state == DHCPD_LEASE_OFFERED,
+	      "the pool address is offered before stopping");
+	dhcpd_stop();
+	memcpy((uint8_t *)uip_draddr, start, 4);
+	CHECK(dhcpd_start() && dhcpd_lease_count() == 0,
+	      "restart clears an uncommitted offer moved into the gateway slot");
+	CHECK(request(1, mac2, 0) && p->yiaddr[3] == 101,
+	      "restart skips the new management gateway");
 
 	reset();
 	start[3] = 100;
