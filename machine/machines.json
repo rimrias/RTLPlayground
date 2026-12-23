@@ -230,6 +230,11 @@
     "pcb": "PCB_SWTG115AS_V2_0_16030"
   },
   {
+    "machine": "LIANGUO_LG_SG13P_2_5G",
+    "friendly_name": "Lianguo LG-SG13P-2.5G",
+    "pcb": "4P_2_5G_V1_3"
+  },
+  {
     "machine": "MERCUSYS_MS108GS_M2",
     "friendly_name": "Mercusys MS108GS-M2",
     "pcb": "2030501262"

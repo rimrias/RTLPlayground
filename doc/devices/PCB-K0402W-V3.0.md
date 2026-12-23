@@ -8,6 +8,9 @@ Note during opening the device: there might be a hidden 5th screw on the back
 of the device just above the big label, might be covered by a QC sticker.
 
 ### Brands
+* Davuaz Da-K6402W
+
+  <img src="photos/PCB-K0402W-V3.0/Davuaz_Da-K6402W.jpg" width="400" />
 
 * FOXNEO FNS-1200 (non-PoE; different PCB from the FNS-1200P)
 
