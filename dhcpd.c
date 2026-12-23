@@ -451,6 +451,8 @@ bool dhcpd_start(void) __banked __reentrant
 {
 	static __xdata uint16_t vlan;
 	static const __xdata uint8_t * __xdata address;
+	static __xdata uint8_t gateway_slot;
+	static __xdata uint8_t gateway_lease_state;
 
 	if (dhcpd_state.enabled && dhcpd_valid_config())
 		return true;
@@ -463,6 +465,14 @@ bool dhcpd_start(void) __banked __reentrant
 	if (!vlan || !dhcpd_valid_config()
 	    || (vlan == management_vlan && memcmp(address, uip_hostaddr, 4)))
 		return false;
+	gateway_lease_state = dhcpd_gateway_slot_state(
+		&dhcpd_config, dhcpd_gateway(&dhcpd_config), &gateway_slot);
+	if (gateway_lease_state == DHCPD_LEASE_BOUND
+	    || gateway_lease_state == DHCPD_LEASE_DECLINED)
+		return false;
+	if (gateway_lease_state == DHCPD_LEASE_OFFERED)
+		memset(&dhcpd_state.leases[gateway_slot], 0,
+		       sizeof(struct dhcpd_lease));
 	uip_ipaddr(dhcpd_broadcast, 255, 255, 255, 255);
 	dhcpd_state.conn = uip_udp_new(&dhcpd_broadcast, HTONS(DHCPD_CLIENT_PORT));
 	if (!dhcpd_state.conn)

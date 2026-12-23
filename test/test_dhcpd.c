@@ -572,6 +572,38 @@ int main(void)
 	reset();
 	start[3] = 100;
 	end[3] = 101;
+	CHECK(dhcpd_pool_set(start, end) && dhcpd_start(),
+	      "server starts before management gateway collision test");
+	request(1, mac, 0);
+	request(3, mac, start);
+	CHECK(dhcpd_state.leases[0].state == DHCPD_LEASE_BOUND,
+	      "the pool address is bound before stopping");
+	dhcpd_stop();
+	memcpy((uint8_t *)uip_draddr, start, 4);
+	CHECK(!dhcpd_start() && !dhcpd_state.enabled
+	      && dhcpd_state.leases[0].state == DHCPD_LEASE_BOUND,
+	      "a management gateway moved onto a bound lease blocks DHCPD restart");
+	CHECK(!memcmp((uint8_t *)uip_draddr, start, 4),
+	      "a rejected restart does not alter the management gateway");
+
+	reset();
+	start[3] = 100;
+	end[3] = 101;
+	CHECK(dhcpd_pool_set(start, end) && dhcpd_start(),
+	      "server starts before management gateway offer test");
+	request(1, mac, 0);
+	CHECK(dhcpd_state.leases[0].state == DHCPD_LEASE_OFFERED,
+	      "the pool address is offered before stopping");
+	dhcpd_stop();
+	memcpy((uint8_t *)uip_draddr, start, 4);
+	CHECK(dhcpd_start() && dhcpd_lease_count() == 0,
+	      "restart clears an uncommitted offer moved into the gateway slot");
+	CHECK(request(1, mac2, 0) && p->yiaddr[3] == 101,
+	      "restart skips the new management gateway");
+
+	reset();
+	start[3] = 100;
+	end[3] = 101;
 	CHECK(dhcpd_pool_set(start, end) && dhcpd_start(), "server restarts for exclusivity test");
 	request(1, mac, 0);
 	dhcpd_state.leases[0].remaining = 1;

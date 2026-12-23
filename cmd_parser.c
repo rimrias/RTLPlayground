@@ -1768,10 +1768,16 @@ static void parse_dhcpd(void)
 			pos++;
 		}
 		if (ip_form) {
-			if (!parse_ip(cmd_words_b[2]))
+			if (!parse_ip(cmd_words_b[2])) {
+				err_status = ERR_INVALID_ARGUMENT;
 				return;
+			}
 			memcpy(first, ip, 4);
-			if (!parse_ip(cmd_words_b[3]) || !dhcpd_pool_set(first, ip)) {
+			if (!parse_ip(cmd_words_b[3])) {
+				err_status = ERR_INVALID_ARGUMENT;
+				return;
+			}
+			if (!dhcpd_pool_set(first, ip)) {
 				cmd_error("Invalid DHCPD pool\n");
 				return;
 			}

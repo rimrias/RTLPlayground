@@ -5331,9 +5331,9 @@ function dhcpdValidate() {
         return dhcpdValidationError(
             ["dhcpd-first", "dhcpd-last", "dhcpd-gateway"],
             t("dhcpd_pool_reserved_error"));
-    if (gateway) {
+    if (router) {
         var blocked = dhcpdKnownLeases.some(function(lease) {
-            return lease.ip === gateway.join(".")
+            return lease.ip === router.join(".")
                 && (lease.state === "bound" || lease.state === "declined");
         });
         if (blocked)
