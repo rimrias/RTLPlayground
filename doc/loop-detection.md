@@ -1,6 +1,6 @@
 # Loop detection
 
-RTLPlayground uses the RTL8372/RTL8373 ASIC RLDP/RLPP implementation. It does
+RTLPlayground uses the RTL8372/RTL8373 ASIC RLDP implementation. It does
 not generate or consume software loop probes on the CPU.
 
 Detection starts disabled after boot unless startup configuration replays
@@ -9,10 +9,11 @@ mirrors any existing blocked-port bitmap into the firmware state. If the ASIC
 does not support RLDP, loop detection remains disabled and ASIC loop commands
 are rejected.
 
-## ASIC RLDP/RLPP
+## ASIC RLDP
 
-The switchcore performs probe generation, detection, and the native RLPP
-action. The firmware uses these registers:
+The switchcore performs probe generation and detection. The firmware polls
+the ASIC status and enforces port blocking through the switch forwarding-state
+register. It uses these registers:
 
 | Register | Use |
 | --- | --- |
@@ -30,9 +31,9 @@ stock magic-only compare mode (bit 2 clear), and then enables RLDP with bit 0.
 The identifier, interval, auxiliary fields, transmit mask, trigger mode, compare
 mode, and final enable bit are all read back before the operation succeeds.
 
-Bit 5 is not an RLPP enable bit. The ASIC register map names it `RLDP_MODE`;
-RLPP-to-CPU trapping is controlled separately by bit 6 and is not required by
-the native forwarding loop action.
+Bit 5 is not an RLPP enable bit. The ASIC register map names it `RLDP_MODE`.
+RLPP-to-CPU trapping is controlled separately by bit 6 and is not used here;
+the firmware observes `0x108c` and enforces forwarding state through `0x5310`.
 
 The configured switch MAC is packed as follows:
 
@@ -119,7 +120,7 @@ hardware loop-state change. It is not reopened by a timer.
 
 ## STP interaction
 
-ASIC RLDP/RLPP and STP cannot be enabled at the same time:
+ASIC RLDP and STP cannot be enabled at the same time:
 
 - enabling ASIC RLDP while STP is enabled fails;
 - enabling STP while ASIC RLDP is enabled fails.

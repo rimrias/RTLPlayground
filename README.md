@@ -18,17 +18,16 @@ RTL8372/RTL8373搭載2.5GbEスイッチを対象にした、上級者向けフ�
 - Webインターフェースからフラッシュへの設定保存
 - Web経由のファームウェア更新
 - 純正Webインターフェースからファームウェア更新としてインストール
-
-- ASIC RLDP/RLPPによるループ検出
+- スイッチASICのRLDPによるループ検出
 - 管理サブネット用の小規模DHCPサーバー
 
 <img width="1673" height="977" alt="GUI" src="doc/images/gui.png" />
 
-このファームウェアはRTL8372/RTL8373のASIC RLDP/RLPPによるループ検出に対応しています。ループ検出機能については[doc/loop-detection.md](doc/loop-detection.md)を参照してください。スパニングツリーも利用できますが（[doc/stp.md](doc/stp.md)を参照）、簡易的な実装です。ネットワーク経由で管理するスイッチで有効にする前に、必ずその文書を読んでください。
+RTL8372/RTL8373のASIC RLDPがループプローブの送信・検出を担当します。ファームウェアはASICのループ状態を監視し、検出ポートのL2エントリを消去して転送を遮断します。CPUで独自のソフトウェアループプローブを生成・処理する方式ではありません。利用条件、STPとの排他、解除方法については[doc/loop-detection.md](doc/loop-detection.md)を参照してください。スパニングツリーも利用できますが（[doc/stp.md](doc/stp.md)を参照）、簡易的な実装です。ネットワーク経由で管理するスイッチで有効にする前に、必ずその文書を読んでください。
 
 いずれにしても、少なくともBIOSバックアップにも使用されるようなSOICクランプで純正フラッシュ内容をバックアップし、問題が発生した場合に復元できる環境がない限り、インストールは強く推奨しません。このバックアップ作業にハンダ付けの技術は不要です。
 
-このファームウェアは、次の構成の機器が持つすべてのハードウェア機能に対応しています。
+このファームウェアは、次の代表的なポート構成を持つ機器を対象としています。実際の対応状況は基板固有のPHY、SFP、LED、GPIO構成に依存します。
 
 - 2.5GbEポート4基 + SFP+ポート2基
 - 2.5GbEポート5基 + SFP+ポート1基
@@ -75,7 +74,7 @@ docker build -t rtlplayground-dev .
 docker run --rm -v $(pwd):/workspace rtlplayground-dev make MACHINE=DEFAULT_8C_1SFP
 ```
 
-生成された`.bin`ファイルはホストの`output/`に出力されます。
+生成された`.bin`ファイルはホストの`output/<MACHINE>/`に出力されます。
 
 OEM Webアップグレード用binをビルドします（ファームウェアbinのビルド後）。
 
@@ -147,7 +146,7 @@ make MACHINE=DEFAULT_8C_1SFP OUTPUT=/tmp/firmware/my-switch.bin
 
 IMSProgで扱いやすいよう、生成されるイメージの拡張子は`.img`ではなく`.bin`です。
 
-イメージは`RTLPlayground/output/rtlplayground_version_machine.bin`に保存されます。例：
+既定の出力先は`output/<machine>/rtlplayground-v<version>-<git>-<machine>.bin`です。例：
 ```
 rtlplayground-v0.1.0-12c98ba-dirty-LIANGUO_ZX_SWTGW215AS.bin
 ```
@@ -165,7 +164,7 @@ rtlplayground-v0.1.0-12c98ba-dirty-LIANGUO_ZX_SWTGW215AS.bin
 cd installer
 make 
 ```
-イメージは`RTLPlayground/installer/output/rtlplayground_oem_upgrade.bin`に保存されます。
+イメージは`installer/output/rtlplayground_oem_upgrade.bin`に保存されます。
 
 > [!CAUTION]
 > このイメージは、純正OEMファームウェアのWebインターフェースによるファームウェア更新にのみ使用してください。すでにRTLPlaygroundファームウェアを使用している場合、このイメージは不要です。純正OEMファームウェアへ戻さない限り、この専用ファームウェアを書き込むのは一度だけです。今後のRTLPlayground更新は(1)だけで行えます。
@@ -201,8 +200,8 @@ Ghidraでイメージを調査したり、実際のスイッチハードウェ�
 「Firmware update」タブを開き、適切なファイルを選択します。
 
 > [!IMPORTANT]
-> すでにRTLPlaygroundを実行している機器では、`/RTLPlayground/output/rtlplayground_Version_Machine.bin`をアップロードしてください。
-> 純正OEMファームウェアの機器では、`/RTLPlayground/installer/output/rtlplayground_oem_upgrade.bin`をアップロードしてください。
+> すでにRTLPlaygroundを実行している機器では、`output/<machine>/rtlplayground-v<version>-<git>-<machine>.bin`をアップロードしてください。既定出力設定でビルドした場合は、同じイメージを指す`output/rtlplayground.bin`も使用できます。
+> 純正OEMファームウェアの機器では、`installer/output/rtlplayground_oem_upgrade.bin`をアップロードしてください。
 
 > [!CAUTION]
 > 書き込み前に、対象機器がmachine種別と一致することを再確認してください。
@@ -219,7 +218,7 @@ ROMチップの容量が十分であれば、この手順が管理機能なし�
 
 > [!IMPORTANT]
 > 基板上のROMチップへ直接書き込むにはSOIC-8クリップが必要です。代わりにフラッシュチップを取り外し、SOICアダプターへ取り付けることもできます。
-> チップへ直接書き込む場合は、`/RTLPlayground/output/rtlplayground_Version_Machine.bin`を使用してください。
+> チップへ直接書き込む場合は、`output/<machine>/rtlplayground-v<version>-<git>-<machine>.bin`を使用してください。
 
 > [!CAUTION]
 > スイッチのケースを開けるため、保証は無効になります。
