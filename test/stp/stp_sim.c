@@ -29,7 +29,6 @@ struct machine_runtime machine_detected = { .isRTL8373 = 1 };
 uint8_t sfr_data[4];
 bool stp_enabled;
 bool loop_enabled;
-enum loop_backend loop_backend;
 uint16_t loop_interval_s = 2;
 uint16_t management_vlan;
 uint8_t cmd_buffer[CMD_BUF_SIZE];

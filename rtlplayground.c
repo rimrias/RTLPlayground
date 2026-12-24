@@ -724,7 +724,7 @@ void sfr_set_zero(void) {
 void get_random_32(void)
 {
 	// In order to get a new random numner, this bit has to be set each time!
-	reg_bit_set(RTL837X_RLDP_RLPP, RLDP_RND_EN);
+	reg_bit_set(RTL837X_RLDP_CTRL, RLDP_RND_EN);
 	reg_read_m(RTL837X_RAND_NUM0);
 }
 
@@ -999,9 +999,7 @@ void handle_rx(void)
 		print_byte(uip_buf[3]); print_byte(uip_buf[4]); print_byte(uip_buf[5]); write_char('\n');
 		print_string(" MGMT-VLAN: "); print_short(management_vlan); write_char('\n');
 #endif
-		if (loop_in()) {
-			/* loop probes are always consumed by the loop detector */
-		} else if ((stp_enabled || lacpEnabled) && uip_buf[0] == 0x01 && uip_buf[1] == 0x80
+		if ((stp_enabled || lacpEnabled) && uip_buf[0] == 0x01 && uip_buf[1] == 0x80
 			&& uip_buf[2] == 0xc2 && uip_buf[3] == 0x00 && uip_buf[4] == 0x00) {
 			if (stp_enabled && uip_buf[5] == 0x00) {
 				stp_in();

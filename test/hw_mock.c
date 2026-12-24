@@ -40,6 +40,8 @@ static uint32_t      regfile[0x10000];
 static uint32_t      vlan_tbl[4096];
 static struct hw_l2  l2[HW_L2_MAX];
 static uint64_t      counters[16][64];
+static uint16_t      reject_write_addr;
+static uint32_t      reject_write_bits;
 
 void hw_reset(void)
 {
@@ -48,11 +50,18 @@ void hw_reset(void)
 	memset(l2, 0, sizeof(l2));
 	memset(counters, 0, sizeof(counters));
 	memset(sfr_data, 0, sizeof(sfr_data));
+	reject_write_addr = 0;
+	reject_write_bits = 0;
 	hw_reads = hw_writes = 0;
 }
 
 void     hw_reg_set(uint16_t addr, uint32_t v) { regfile[addr] = v; }
 uint32_t hw_reg_get(uint16_t addr)             { return regfile[addr]; }
+void     hw_reg_reject_write_bits(uint16_t addr, uint32_t mask)
+{
+	reject_write_addr = addr;
+	reject_write_bits = mask;
+}
 uint32_t hw_vlan_word(uint16_t vid)            { return vlan_tbl[vid & 0xfff]; }
 void     hw_counter_set(uint8_t port, uint8_t counter, uint64_t value) { counters[port & 0xf][counter & 0x3f] = value; }
 
@@ -260,6 +269,8 @@ static void stat_exec(uint32_t v)
 static void reg_store(uint16_t addr, uint32_t v)
 {
 	hw_writes++;
+	if (addr == reject_write_addr)
+		v &= ~reject_write_bits;
 	regfile[addr] = v;
 	switch (addr) {
 	case RTL837X_TBL_CTRL:

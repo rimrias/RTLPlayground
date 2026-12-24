@@ -33,7 +33,7 @@ void stp_parse(void) __banked __reentrant
 	uint8_t port;
 
 	if (cmd_compare(1, "on")) {
-		if (loop_backend == LOOP_BACKEND_ASIC_RLDP && loop_enabled) {
+		if (loop_enabled) {
 			print_string("Error: disable ASIC RLDP before enabling STP\n");
 			err_status = ERR_INVALID_ARGUMENT;
 			return;

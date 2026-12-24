@@ -693,21 +693,12 @@ void send_loop(void)
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
 	str_code_to_html("{" JSONQUOTE("on") ":");
 	bool_to_json(loop_enabled);
-	str_code_to_html("," JSONQUOTE("backend") ":\"");
-	str_code_to_html(loop_backend == LOOP_BACKEND_ASIC_RLDP ? "asic" : "software");
-	char_to_html('"');
 	str_code_to_html("," JSONQUOTE("interval") ":");
 	itoa16_html(loop_interval_s);
 	str_code_to_html("," JSONQUOTE("intervalMax") ":");
-	itoa16_html(loop_backend == LOOP_BACKEND_ASIC_RLDP
-	    ? LOOP_MAX_ASIC_INTERVAL_S : LOOP_MAX_INTERVAL_S);
+	itoa16_html(LOOP_MAX_INTERVAL_S);
 	str_code_to_html("," JSONQUOTE("count") ":");
 	itoa16_html(loop_detect_count);
-	str_code_to_html("," JSONQUOTE("lastTx") ":");
-	if (loop_last_tx_port == 0xff)
-		str_code_to_html("-1");
-	else
-		itoa_html(machine.log_to_phys_port[loop_last_tx_port]);
 	str_code_to_html("," JSONQUOTE("lastRx") ":");
 	if (loop_last_rx_port == 0xff)
 		str_code_to_html("-1");

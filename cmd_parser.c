@@ -1482,7 +1482,7 @@ err:
 void parse_rnd(void)
 {
 	// In order to get a new random numner, this bit has to be set each time!
-	reg_bit_set(RTL837X_RLDP_RLPP, RLDP_RND_EN);
+	reg_bit_set(RTL837X_RLDP_CTRL, RLDP_RND_EN);
 	reg_read_m(RTL837X_RAND_NUM1);
 	print_byte(sfr_data[2]);
 	print_byte(sfr_data[3]);
@@ -1809,7 +1809,7 @@ static void parse_loop(void)
 
 	if (cmd_words_len == 2 && cmd_compare(1, "on")) {
 		if (!loop_set_enabled(true)) {
-			cmd_error("Loop detection could not be enabled; disable STP first\n");
+			cmd_error("ASIC loop detection could not be enabled; verify support and disable STP first\n");
 			return;
 		}
 		print_string("Loop detection enabled\n");
@@ -1844,29 +1844,9 @@ static void parse_loop(void)
 		write_char('\n');
 		return;
 	}
-	if (cmd_words_len == 3 && cmd_compare(1, "backend")) {
-		enum loop_backend backend;
-
-		if (cmd_compare(2, "software"))
-			backend = LOOP_BACKEND_SOFTWARE;
-		else if (cmd_compare(2, "asic"))
-			backend = LOOP_BACKEND_ASIC_RLDP;
-		else
-			goto err;
-		if (!loop_set_backend(backend)) {
-			cmd_error("Loop backend change failed; clear blocked ports and verify ASIC/PHY readback\n");
-			return;
-		}
-		print_string("Loop backend set to ");
-		print_string(loop_backend == LOOP_BACKEND_ASIC_RLDP ? "asic\n" : "software\n");
-		return;
-	}
 	if (cmd_words_len == 3 && cmd_compare(1, "interval")) {
 		if (!atoi_short(cmd_words_b[2]) || !loop_set_interval(atoi_results_short)) {
-			if (loop_backend == LOOP_BACKEND_ASIC_RLDP)
-				cmd_error("ASIC loop interval must be 1-65 seconds\n");
-			else
-				cmd_error("Loop interval must be 1-32767 seconds\n");
+			cmd_error("ASIC loop interval must be 1-65 seconds\n");
 			return;
 		}
 		print_string("Loop interval set to ");
@@ -1893,8 +1873,7 @@ static void parse_loop(void)
 err:
 	cmd_error("Usage:\n"
 		  "  loopdetect on|off\n"
-		  "  loopdetect backend software|asic\n"
-		  "  loopdetect interval <1-32767>\n"
+		  "  loopdetect interval <1-65>\n"
 		  "  loopdetect <port> enable|disable\n"
 		  "  loopdetect clear [<port>]\n");
 }

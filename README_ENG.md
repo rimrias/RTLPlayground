@@ -20,7 +20,7 @@ only the following features are provided:
   temperatures, RX and TX power are displayed in the CLI and as mouse-over on the web
 - Mirror configuration
 - Link Aggregation Groups can be set up
-- Probe-based loop detection with receive-side port blocking
+- ASIC RLDP/RLPP loop detection
 - Detailed information on port packet statistics
 - Small DHCP server for the management subnet
 - Configuration saved to flash via the web-interface
@@ -30,12 +30,12 @@ only the following features are provided:
 <img width="1673" height="977" alt="GUI" src="doc/images/gui.png" />
 
 While the firmware provides already considerable improvements over the original managed firmware,
-the firmware still lacks support for the proprietary Realtek loop prevention
-protocol as well as DHCP. The independent probe-based loop detection feature is
-described in [doc/loop-detection.md](doc/loop-detection.md). Spanning Tree is available (see [doc/stp.md](doc/stp.md)), but is
-a simplified implementation - read that document before enabling it on a
-switch you administer over the network. If you need these features, do not install the playground on your managed
-devices. In any case, installation is strongly discouraged unless you can at least make
+it supports loop detection through the RTL8372/RTL8373 ASIC RLDP/RLPP engine.
+The loop-detection feature is described in
+[doc/loop-detection.md](doc/loop-detection.md). Spanning Tree is available
+(see [doc/stp.md](doc/stp.md)), but is a simplified implementation - read that
+document before enabling it on a switch you administer over the network.
+In any case, installation is strongly discouraged unless you can at least make
 a backup of the original flash content via a SOIC clamp such as also used for BIOS
 backups and can re-install that firmware in case something is wrong. For this no soldering
 skills are necessary.
