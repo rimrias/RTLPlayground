@@ -30,6 +30,9 @@ __xdata uint16_t loop_blocked_ports;
 __xdata uint16_t loop_detect_count;
 __xdata uint8_t loop_last_rx_port;
 static __xdata uint16_t loop_asic_status;
+static __xdata uint16_t loop_asic_current;
+static __xdata uint16_t loop_asic_entered;
+static __xdata uint16_t loop_asic_left;
 static __xdata uint32_t loop_port_mask_work;
 static __xdata uint16_t loop_clear_before;
 static __xdata bool loop_clear_admin_enabled;
@@ -83,11 +86,18 @@ static bool loop_asic_set_id(const __xdata uint8_t *mac) __reentrant
 
 static uint16_t loop_asic_poll(void) __reentrant
 {
-	uint16_t status = (uint16_t)loop_reg_get(RTL837X_RLDP_STATUS)
-	    & loop_user_port_mask();
-	uint16_t added = status & ~loop_asic_status;
-	uint16_t removed = loop_asic_status & ~status;
+	uint16_t status;
+	uint16_t added;
+	uint16_t removed;
 
+	loop_asic_current = (uint16_t)loop_reg_get(RTL837X_RLDP_STATUS);
+	loop_asic_entered = (uint16_t)loop_reg_get(RTL837X_RLDP_LOOPED_STATE);
+	loop_asic_left = (uint16_t)loop_reg_get(RTL837X_RLDP_LEAVE_LOOP_STATE);
+	/* LOOP_STATE may stay latched after LEAVE_LOOP_STATE reports recovery. */
+	status = (loop_asic_entered | (loop_asic_current & ~loop_asic_left))
+	    & loop_user_port_mask();
+	added = status & ~loop_asic_status;
+	removed = loop_asic_status & ~status;
 	loop_blocked_ports = status;
 	for (uint8_t port = MACHINE_MIN_PORT; port <= MACHINE_MAX_PORT; port++) {
 		if (added & PORT_BIT(port)) {

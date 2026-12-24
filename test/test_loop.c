@@ -25,6 +25,7 @@ static uint16_t phy_admin_calls;
 static bool phy_admin_enabled;
 static uint8_t sfp_port;
 static uint16_t phy_admin_clear_mask;
+static bool phy_admin_keep_loop_state;
 
 enum sds_type port_to_sds_usage(uint8_t port)
 {
@@ -36,9 +37,19 @@ bool phy_admin_set(uint8_t port, bool enabled)
 	(void)port;
 	phy_admin_calls++;
 	phy_admin_enabled = enabled;
-	if (!enabled)
-		hw_reg_set(RTL837X_RLDP_STATUS,
-		    hw_reg_get(RTL837X_RLDP_STATUS) & ~phy_admin_clear_mask);
+	if (!enabled) {
+		uint16_t state = hw_reg_get(RTL837X_RLDP_STATUS);
+		uint16_t entered = hw_reg_get(RTL837X_RLDP_LOOPED_STATE);
+		uint16_t left = hw_reg_get(RTL837X_RLDP_LEAVE_LOOP_STATE);
+
+		hw_reg_set(RTL837X_RLDP_LOOPED_STATE,
+		    entered & ~phy_admin_clear_mask);
+		hw_reg_set(RTL837X_RLDP_LEAVE_LOOP_STATE,
+		    left | phy_admin_clear_mask);
+		if (!phy_admin_keep_loop_state)
+			hw_reg_set(RTL837X_RLDP_STATUS,
+			    state & ~phy_admin_clear_mask);
+	}
 	return true;
 }
 
@@ -81,9 +92,19 @@ static void reset(void)
 	phy_admin_enabled = true;
 	sfp_port = 0xff;
 	phy_admin_clear_mask = PMASK_9;
+	phy_admin_keep_loop_state = false;
 	stp_enabled = false;
 	loop_init();
 }
+
+#if MACHINE_CHIPSET == RTL8373
+static void set_loop_state(uint16_t state)
+{
+	hw_reg_set(RTL837X_RLDP_STATUS, state);
+	hw_reg_set(RTL837X_RLDP_LOOPED_STATE, state);
+	hw_reg_set(RTL837X_RLDP_LEAVE_LOOP_STATE, 0);
+}
+#endif
 
 #if MACHINE_CHIPSET == RTL8370
 static int test_unavailable_asic(void)
@@ -170,9 +191,18 @@ static int test_rtl8373(void)
 	hw_reg_set(RTL837X_RLDP_STATUS, 0);
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
-	CHECK(!loop_blocked_ports && !loop_detect_count,
-	      "LOOPED_STATE events do not replace the current LOOP_STATE bitmap");
+	CHECK(loop_blocked_ports == PORT_BIT(4) && loop_detect_count == 1,
+	      "a fresh LOOPED_STATE entry overrides an earlier leave state");
 	hw_reg_set(RTL837X_RLDP_LOOPED_STATE, 0);
+	ticks += SYS_TICK_HZ / 10;
+	loop_tick();
+	CHECK(!loop_blocked_ports,
+	      "a cleared LOOPED_STATE entry updates the software block");
+	loop_detect_count = 0;
+	loop_last_rx_port = 0xff;
+	blocked_calls = 0;
+	clear_calls = 0;
+	flush_calls = 0;
 
 	hw_reg_set(RTL837X_RLDP_STATUS, PORT_BIT(CPU_LOGICAL_PORT));
 	ticks += SYS_TICK_HZ / 10;
@@ -200,7 +230,7 @@ static int test_rtl8373(void)
 	hw_reg_reject_write_bits(RTL837X_RLDP_CTRL, 0);
 	CHECK(loop_set_enabled(true), "ASIC enable succeeds after injected failures");
 
-	hw_reg_set(RTL837X_RLDP_STATUS, PORT_BIT(3) | PORT_BIT(4));
+	set_loop_state(PORT_BIT(3) | PORT_BIT(4));
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
 	CHECK(loop_blocked_ports == (PORT_BIT(3) | PORT_BIT(4))
@@ -213,12 +243,17 @@ static int test_rtl8373(void)
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
 	CHECK(loop_detect_count == 2, "a stable ASIC bitmap is not counted again");
+	phy_admin_keep_loop_state = true;
 	CHECK(loop_clear_port(4) && !loop_blocked_ports
-	      && phy_admin_calls == 2,
-	      "ASIC clear uses a link bounce and read-only LOOP_STATE readback");
+	      && phy_admin_calls == 2
+	      && (hw_reg_get(RTL837X_RLDP_STATUS)
+		  & (PORT_BIT(3) | PORT_BIT(4)))
+		 == (PORT_BIT(3) | PORT_BIT(4)),
+	      "ASIC clear honors LEAVE_LOOP_STATE when LOOP_STATE stays latched");
 
 	phy_admin_enabled = false;
-	hw_reg_set(RTL837X_RLDP_STATUS, PORT_BIT(4));
+	phy_admin_keep_loop_state = false;
+	set_loop_state(PORT_BIT(4));
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
 	phy_admin_calls = 0;
@@ -226,7 +261,7 @@ static int test_rtl8373(void)
 	      "ASIC clear preserves an administratively disabled port");
 	phy_admin_enabled = true;
 
-	hw_reg_set(RTL837X_RLDP_STATUS, 0);
+	set_loop_state(0);
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
 	CHECK(!loop_blocked_ports
@@ -235,7 +270,7 @@ static int test_rtl8373(void)
 
 	sfp_port = 4;
 	phy_admin_clear_mask = PORT_BIT(3);
-	hw_reg_set(RTL837X_RLDP_STATUS, PORT_BIT(3) | PORT_BIT(4));
+	set_loop_state(PORT_BIT(3) | PORT_BIT(4));
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
 	phy_admin_calls = 0;
@@ -251,7 +286,7 @@ static int test_rtl8373(void)
 
 	phy_admin_clear_mask = PMASK_9;
 	sfp_port = 0xff;
-	hw_reg_set(RTL837X_RLDP_STATUS, 0);
+	set_loop_state(0);
 	ticks += SYS_TICK_HZ / 10;
 	loop_tick();
 	CHECK(loop_set_enabled(false)
