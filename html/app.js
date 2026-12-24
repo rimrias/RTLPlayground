@@ -4762,7 +4762,7 @@ function loopLoad() {
                 class: "ctl",
                 text: t("loop_clear"),
                 onclick: function() {
-                    postCmd("loopdetect clear " + p.port).then(loopLoad).catch(function() {});
+                    postCmd("loopdetect clear " + p.port).then(loopReload, loopReload);
                 }
             });
             clear.disabled = !p.blocked;
@@ -4779,7 +4779,7 @@ $("loop_en").addEventListener("change", function() {
     });
 });
 $("loopclearall").addEventListener("click", function() {
-    postCmd("loopdetect clear").then(loopLoad).catch(function() {});
+    postCmd("loopdetect clear").then(loopReload, loopReload);
 });
 $("loop_timing_apply").addEventListener("click", function() {
     var interval = Number($("loop_interval").value);
@@ -4793,6 +4793,11 @@ $("loop_timing_apply").addEventListener("click", function() {
 var loopPoller = new Poller(function() {
     return loopLoad().catch(function() {})
 }, 3000);
+
+function loopReload() {
+    loopLoad().catch(function() {});
+}
+
 tabHooks.loop = {
     enter: function() {
         loopPoller.start()

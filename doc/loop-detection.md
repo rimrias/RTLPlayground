@@ -49,7 +49,16 @@ MAC, so running ASIC detection does not retain the old MAC. These
 registers define the 48-bit RLDP identifier/magic; they do not set the Ethernet
 source MAC visible in the ASIC-generated frame.
 
-The firmware polls read-only `0x108c` every 100 ms. A newly set port bit:
+The firmware polls the read-only loop registers every 100 ms. RTL8373 can keep
+the `0x108c` loop-state bit latched after `0x1094` reports that the port left
+the loop. The effective blocked bitmap is therefore:
+
+```text
+LOOPED_STATE | (LOOP_STATE & ~LEAVE_LOOP_STATE)
+```
+
+`0x1090` takes precedence so a new loop entry is not hidden by a leave bit from
+the previous loop. A newly set effective port bit:
 
 - increments the detection counter;
 - becomes the `lastRx` port;
@@ -57,8 +66,10 @@ The firmware polls read-only `0x108c` every 100 ms. A newly set port bit:
 - applies the separate firmware loop-block state in `0x5310`.
 
 Mirroring the ASIC status into the existing loop-block state prevents the Web
-status from showing a loop while forwarding remains available. A cleared `0x108c` bit removes the corresponding loop block. `0x1090` and
-`0x1094` are edge/event bitmaps and are not used as the current blocked state.
+status from showing a loop while forwarding remains available. An effective
+clear (including a leave bit in `0x1094`) removes the corresponding loop block.
+The event registers are used only to reconcile the read-only latch; the
+firmware never writes them.
 
 The ASIC transmit mask is controlled by:
 
@@ -83,15 +94,18 @@ For a blocked copper port, clear performs this sequence:
 1. Confirm that the PHY is administratively enabled.
 2. Set only the PHY Admin Disable bit in MMD31 register `0xa610`.
 3. Wait 100 system ticks (500 ms at the current 200 Hz tick rate).
-4. Read `0x108c` again.
+4. Read `0x108c`, `0x1090`, and `0x1094` again.
 5. Restore the PHY Admin state.
-6. Return success only if the target port bit is clear.
+6. Return success only if the target port bit is absent from the effective
+   bitmap, including a matching `LEAVE_LOOP_STATE` indication.
 
 If the target port is already administratively disabled, the command fails
 without re-enabling it. SFP ports also fail because this clear path requires a
 copper PHY Admin toggle.
 
-The ASIC re-evaluates a loop on link-down. Therefore clear is loop-group
+If `LEAVE_LOOP_STATE` already indicates that the port left the loop, the
+pending software block is removed without another PHY bounce. Otherwise, the
+ASIC re-evaluates a loop on link-down. Therefore clear is loop-group
 semantics: clearing one port may clear other ports in the same physical loop.
 If detection is still enabled and the cable loop remains present, the ASIC can
 detect and block the port again on a later probe.
