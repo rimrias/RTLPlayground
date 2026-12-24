@@ -21,6 +21,7 @@ bool loop_set_port(uint8_t port, bool enabled) __banked __reentrant;
 bool loop_set_enabled(bool enabled) __banked __reentrant;
 bool loop_set_interval(uint16_t seconds) __banked __reentrant;
 bool loop_set_mac(const __xdata uint8_t *mac) __banked;
+bool loop_set_port_mask(const __xdata uint8_t *mask, uint8_t length) __banked;
 bool loop_asic_available(void) __banked;
 bool loop_clear_port(uint8_t port) __banked;
 bool loop_clear_all(void) __banked;

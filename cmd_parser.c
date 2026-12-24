@@ -1844,6 +1844,7 @@ err:
 static void parse_loop(void)
 {
 	uint8_t port;
+	uint8_t mask_length;
 
 	if (cmd_words_len == 2 && cmd_compare(1, "on")) {
 		if (!loop_set_enabled(true)) {
@@ -1861,6 +1862,17 @@ static void parse_loop(void)
 		print_string("Loop detection disabled; blocked ports stay blocked\n");
 		return;
 	}
+	if (cmd_words_len == 3 && cmd_compare(1, "enable")) {
+		mask_length = (uint8_t)strlen_x(
+		    (__xdata const char *)&cmd_buffer[cmd_words_b[2]]);
+		if (mask_length > 9
+		    || !loop_set_port_mask(&cmd_buffer[cmd_words_b[2]],
+			    (uint8_t)mask_length)) {
+			cmd_error("Loop port mask must contain one 0/1 for each physical port\n");
+			return;
+		}
+		return;
+	}
 	if (cmd_words_len == 2 && cmd_compare(1, "clear")) {
 		if (!loop_clear_all()) {
 			cmd_error("Loop blocks could not be cleared; verify port and link state\n");
@@ -1874,7 +1886,7 @@ static void parse_loop(void)
 			goto err;
 		port = atoi_results_u8;
 		if (!loop_clear_port(port)) {
-			cmd_error("Loop block could not be cleared; SFP/PHY status did not re-evaluate\n");
+			cmd_error("Loop block could not be cleared; port link status did not re-evaluate\n");
 			return;
 		}
 		print_string("Loop block cleared on port ");
@@ -1911,6 +1923,7 @@ static void parse_loop(void)
 err:
 	cmd_error("Usage:\n"
 		  "  loopdetect on|off\n"
+		  "  loopdetect enable <ports-mask>\n"
 		  "  loopdetect interval <1-65>\n"
 		  "  loopdetect <port> enable|disable\n"
 		  "  loopdetect clear [<port>]\n");

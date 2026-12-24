@@ -2601,6 +2601,7 @@ var CONF_CMDS = [
     /^mtu\s+\d+\s+\d+$/,
     /^lldp\s+(on|off)$/,
     /^loopdetect\s+(on|off)$/,
+    /^loopdetect\s+enable\s+[01]{1,9}$/,
     /^loopdetect\s+interval\s+\d{1,5}$/,
     /^loopdetect\s+[1-9]\s+(enable|disable)$/,
     /^dhcpd\s+(on|off)$/,
@@ -4760,6 +4761,17 @@ tabHooks.lldp = {
     enter: lldpLoad
 };
 
+function loopPortMask(ports, changedPort, enabled) {
+    return ports.filter(function(p) {
+        return p.port >= 1 && p.port <= 9;
+    }).sort(function(a, b) {
+        return a.port - b.port;
+    }).map(function(p) {
+        var on = p.port === changedPort ? enabled : p.probe;
+        return on ? "1" : "0";
+    }).join("");
+}
+
 function loopLoad() {
     return getJSON("/loop.json").then(function(s) {
         var blocked = {};
@@ -4788,7 +4800,8 @@ function loopLoad() {
                     type: "checkbox",
                     onchange: function() {
                         var el = this;
-                        postCmd("loopdetect " + p.port + " " + (this.checked ? "enable" : "disable"))
+                        postCmd("loopdetect enable " +
+                                loopPortMask(s.ports, p.port, this.checked))
                             .then(loopLoad).catch(function() {
                                 el.checked = !el.checked;
                             });
@@ -5798,6 +5811,7 @@ var CONF_OVERWRITE = [
     /^stp\s+(port\s+\d{1,2}|lag\s+[1-4])\s+(edge|cost|prio|guard|filter|p2p)\b/,
     /^igmp\b/, /^mtu\s+\d{1,2}\b/, /^storm\s+\d{1,2}\s+(bcast|mcast|ucast|umcast)\b/,
     /^loopdetect\s+interval\b/,
+    /^loopdetect\s+enable\s+[01]{1,9}\b/,
     /^loopdetect\s+[1-9]\b/,
     /^dhcpd\s+(pool|netmask|gateway|dns|lease|settings)\b/,
 ];
@@ -5814,6 +5828,10 @@ function mergeConf(base, texts) {
         if (/^loopdetect\s+interval\b/.test(conf[b])) {
             if (seenLoopInterval) continue;
             seenLoopInterval = true;
+        }
+        if (/^loopdetect enable [01]{1,9}$/.test(conf[b])) {
+            if (seenLoop.mask) continue;
+            seenLoop.mask = true;
         }
         var lm = conf[b].match(/^loopdetect(?: ([1-9]))? (?:on|off|enable|disable)$/);
         if (lm) {
@@ -5857,6 +5875,11 @@ function mergeConf(base, texts) {
             }
             if ((m = line.match(/^lag (\d) lacp off$/))) {
                 drop(new RegExp("^lag " + m[1] + " lacp( |$)"));
+                return;
+            }
+            if (/^loopdetect enable [01]{1,9}$/.test(line)) {
+                drop(/^loopdetect (?:[1-9] (?:enable|disable)|enable [01]{1,9})$/);
+                conf.push(line);
                 return;
             }
             if (line === "mirror off") {
@@ -6045,11 +6068,16 @@ $("saveBtn").addEventListener("click", function() {
     Promise.all([
         getText("/config"),
         getText("/cmd_log"),
+        getJSON("/loop.json"),
     ]).then(function(r) {
         var cur = r[0].replace(/\0[\s\S]*$/, "").split(/\r?\n/).map(function(l) {
             return l.trim().replace(/\s+/g, " ")
         }).filter(Boolean);
-        var merged = mergeConf(cur, [r[1].replace(/\0[\s\S]*$/, "")]);
+        var texts = [r[1].replace(/\0[\s\S]*$/, "")];
+        var mask = loopPortMask(r[2].ports);
+        if (r[2].available && mask)
+            texts.push("loopdetect enable " + mask);
+        var merged = mergeConf(cur, texts);
         writeConfig(merged.join("\n"), t("cw_save_title"), true);
     }).catch(function(e) {
         toast(e.message || String(e), "err")

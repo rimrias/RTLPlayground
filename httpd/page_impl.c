@@ -688,10 +688,13 @@ void send_lldp(void)
 void send_loop(void)
 {
 	uint16_t links = port_link_mask();
+	uint8_t emitted = 0;
 
 	dbg_string("send_loop called\n");
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
-	str_code_to_html("{" JSONQUOTE("on") ":");
+	str_code_to_html("{" JSONQUOTE("available") ":");
+	bool_to_json(SOC_FAMILY == RTL837X);
+	str_code_to_html("," JSONQUOTE("on") ":");
 	bool_to_json(loop_enabled);
 	str_code_to_html("," JSONQUOTE("interval") ":");
 	itoa16_html(loop_interval_s);
@@ -706,6 +709,10 @@ void send_loop(void)
 		itoa_html(machine.log_to_phys_port[loop_last_rx_port]);
 	str_code_to_html("," JSONQUOTE("ports") ":[");
 	for (uint8_t port = MACHINE_MIN_PORT; port <= MACHINE_MAX_PORT; port++) {
+		if (machine.log_to_phys_port[port] == NOP)
+			continue;
+		if (emitted++)
+			char_to_html(',');
 		str_code_to_html("{" JSONQUOTE("port") ":");
 		itoa_html(machine.log_to_phys_port[port]);
 		str_code_to_html("," JSONQUOTE("name") ":\"");
@@ -718,8 +725,6 @@ void send_loop(void)
 		str_code_to_html("," JSONQUOTE("link") ":");
 		bool_to_json(!!(links & PORT_BIT(port)));
 		char_to_html('}');
-		if (port < MACHINE_MAX_PORT)
-			char_to_html(',');
 	}
 	str_code_to_html("]}");
 }
