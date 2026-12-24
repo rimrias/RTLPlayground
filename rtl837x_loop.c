@@ -6,6 +6,7 @@
 #include "rtl837x_phy.h"
 #include "rtl837x_port.h"
 #include "rtl837x_regs.h"
+#include "rtl837x_serdes.h"
 #include "rtl837x_sfr.h"
 #include "rtl837x_stp.h"
 #include "machine.h"
@@ -34,6 +35,8 @@ static __xdata uint16_t loop_asic_current;
 static __xdata uint16_t loop_asic_entered;
 static __xdata uint16_t loop_asic_left;
 static __xdata uint32_t loop_port_mask_work;
+static __xdata uint32_t loop_port_mask_before;
+static __xdata uint32_t loop_port_mask_after;
 static __xdata uint16_t loop_clear_before;
 static __xdata bool loop_clear_admin_enabled;
 __xdata uint16_t loop_interval_s;
@@ -64,6 +67,8 @@ static void loop_reg_set(uint16_t reg, uint32_t value) __reentrant
 
 static uint16_t loop_user_port_mask(void) __reentrant;
 static bool loop_clear_all_ready(void) __reentrant;
+static bool loop_port_admin_get(uint8_t port) __reentrant;
+static bool loop_port_admin_set(uint8_t port, bool enabled) __reentrant;
 
 static bool loop_asic_set_id(const __xdata uint8_t *mac) __reentrant
 {
@@ -117,6 +122,17 @@ static uint16_t loop_user_port_mask(void) __reentrant
 {
 	return (uint16_t)(((uint32_t)1 << (MACHINE_MAX_PORT + 1))
 	    - ((uint32_t)1 << MACHINE_MIN_PORT));
+}
+
+static uint8_t loop_phys_port_count(void) __reentrant
+{
+	uint8_t count = 0;
+
+	for (uint8_t physical = 1; physical <= 9; physical++) {
+		if ((int8_t)phys_to_log_port(physical) >= 0)
+			count++;
+	}
+	return count;
 }
 
 void loop_init(void) __banked
@@ -259,6 +275,46 @@ bool loop_set_port(uint8_t port, bool enabled) __banked __reentrant
 	return !!(loop_port_mask_work & PORT_BIT(port)) == enabled;
 }
 
+bool loop_set_port_mask(const __xdata uint8_t *mask, uint8_t length) __banked
+{
+	uint16_t user_mask;
+	uint8_t physical;
+	int8_t port;
+
+	if (!loop_asic_available() || length != loop_phys_port_count())
+		return false;
+	for (physical = 1; physical <= length; physical++) {
+		if (mask[physical - 1] != '0' && mask[physical - 1] != '1')
+			return false;
+		if ((int8_t)phys_to_log_port(physical) < 0)
+			return false;
+	}
+
+	user_mask = loop_user_port_mask();
+	loop_port_mask_before = loop_reg_get(RTL837X_RLDP_TX_PORT_MASK);
+	loop_port_mask_work = loop_port_mask_before
+	    & ~((uint32_t)user_mask);
+	for (physical = 1; physical <= length; physical++) {
+		if (mask[physical - 1] == '0')
+			continue;
+		port = phys_to_log_port(physical);
+		loop_port_mask_work |= PORT_BIT(port);
+	}
+	loop_reg_set(RTL837X_RLDP_TX_PORT_MASK, loop_port_mask_work);
+	loop_port_mask_after = loop_reg_get(RTL837X_RLDP_TX_PORT_MASK);
+	loop_probe_ports = (uint16_t)loop_port_mask_after
+	    & user_mask;
+	if ((loop_port_mask_after & user_mask)
+	    != (loop_port_mask_work & user_mask)) {
+		loop_reg_set(RTL837X_RLDP_TX_PORT_MASK, loop_port_mask_before);
+		loop_port_mask_after = loop_reg_get(RTL837X_RLDP_TX_PORT_MASK);
+		loop_probe_ports = (uint16_t)loop_port_mask_after
+		    & user_mask;
+		return false;
+	}
+	return true;
+}
+
 void loop_tick(void) __banked
 {
 	if (!loop_asic_available())
@@ -267,6 +323,26 @@ void loop_tick(void) __banked
 		timer_reset(&loop_timer);
 		loop_asic_poll();
 	}
+}
+
+static bool loop_port_admin_get(uint8_t port) __reentrant
+{
+	int8_t sds;
+
+	if (port_to_sds_usage(port) != SDS_SFP)
+		return phy_admin_get(port);
+	sds = port_to_sds(port);
+	return sds >= 0 && sds_link_get((uint8_t)sds);
+}
+
+static bool loop_port_admin_set(uint8_t port, bool enabled) __reentrant
+{
+	int8_t sds;
+
+	if (port_to_sds_usage(port) != SDS_SFP)
+		return phy_admin_set(port, enabled);
+	sds = port_to_sds(port);
+	return sds >= 0 && sds_link_set((uint8_t)sds, enabled);
 }
 
 bool loop_clear_port(uint8_t port) __banked
@@ -279,30 +355,29 @@ bool loop_clear_port(uint8_t port) __banked
 	bit = PORT_BIT(port);
 	if (!(loop_blocked_ports & bit))
 		return true;
-	if (port_to_sds_usage(port) == SDS_SFP)
-		return false;
-	loop_clear_admin_enabled = phy_admin_get(port);
+	loop_clear_admin_enabled = loop_port_admin_get(port);
 	if (!loop_clear_admin_enabled)
 		return false;
 	loop_clear_before = loop_blocked_ports;
-	if (!phy_admin_set(port, false)) {
-		if (!phy_admin_set(port, true))
-			phy_admin_set(port, true);
+	if (!loop_port_admin_set(port, false)) {
+		if (!loop_port_admin_set(port, true))
+			loop_port_admin_set(port, true);
 		return false;
 	}
 	delay(100);
 	loop_asic_poll();
 	if (loop_blocked_ports & bit) {
-		if (!phy_admin_set(port, true))
-			phy_admin_set(port, true);
+		if (!loop_port_admin_set(port, true))
+			loop_port_admin_set(port, true);
 		return false;
 	}
 	if (loop_blocked_ports & ~loop_clear_before) {
-		if (!phy_admin_set(port, true))
-			phy_admin_set(port, true);
+		if (!loop_port_admin_set(port, true))
+			loop_port_admin_set(port, true);
 		return false;
 	}
-	return phy_admin_set(port, true) || phy_admin_set(port, true);
+	return loop_port_admin_set(port, true)
+	    || loop_port_admin_set(port, true);
 }
 
 static bool loop_clear_all_ready(void) __reentrant
@@ -310,7 +385,7 @@ static bool loop_clear_all_ready(void) __reentrant
 	for (uint8_t port = MACHINE_MIN_PORT; port <= MACHINE_MAX_PORT; port++) {
 		if (!(loop_blocked_ports & PORT_BIT(port)))
 			continue;
-		if (port_to_sds_usage(port) == SDS_SFP || !phy_admin_get(port))
+		if (!loop_port_admin_get(port))
 			return false;
 	}
 	return true;

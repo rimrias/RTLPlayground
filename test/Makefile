@@ -38,6 +38,7 @@ TESTS = $(BUILDDIR)/test_cmd_editor \
         $(BUILDDIR)/test_loop \
         $(BUILDDIR)/test_loop_8370 \
         $(BUILDDIR)/test_loop_8372 \
+        $(BUILDDIR)/test_loop_8373_8port \
         $(BUILDDIR)/test_dhcpd \
         $(BUILDDIR)/test_lacp \
         $(BUILDDIR)/test_igmp \
@@ -85,7 +86,11 @@ $(BUILDDIR)/test_loop: test_loop.c hw_mock.c $(SRCROOT)/rtl837x_loop.c $(SRCROOT
 
 $(BUILDDIR)/test_loop_8370: CFLAGS += -DMACHINE_CHIPSET=0x70
 $(BUILDDIR)/test_loop_8372: CFLAGS += -DMACHINE_CHIPSET=0x72
+$(BUILDDIR)/test_loop_8373_8port: CFLAGS += -DLOOP_TEST_PORT_COUNT=8
 $(BUILDDIR)/test_loop_8370 $(BUILDDIR)/test_loop_8372: test_loop.c hw_mock.c $(SRCROOT)/rtl837x_loop.c $(SRCROOT)/timer.c | $(BUILDDIR)
+	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
+
+$(BUILDDIR)/test_loop_8373_8port: test_loop.c hw_mock.c $(SRCROOT)/rtl837x_loop.c $(SRCROOT)/timer.c | $(BUILDDIR)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
 $(BUILDDIR)/test_dhcpd: test_dhcpd.c $(SRCROOT)/dhcpd.c $(SRCROOT)/timer.c | $(BUILDDIR)

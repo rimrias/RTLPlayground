@@ -74,11 +74,38 @@ firmware never writes them.
 The ASIC transmit mask is controlled by:
 
 ```text
+loopdetect enable <ports-mask>
 loopdetect <port> enable
 loopdetect <port> disable
 ```
 
-These commands perform a read-modify-write at `0x1078` and verify the target bit.
+`<ports-mask>` is a binary string containing exactly one character per active
+front-panel port. The supported machine definitions currently contain 6, 8, or
+9 front-panel ports:
+
+- the leftmost character is physical port 1;
+- the rightmost character is the last physical port;
+- `0` disables RLDP probe transmission on that port;
+- `1` enables it.
+
+The mask is parsed as a string, so leading zeroes are retained. For example,
+`loopdetect enable 011101110` enables physical ports 2, 3, 4, 6, 7, and 8.
+On a 4 x 2.5G plus 2 x 10G SFP device, the mask has 6 characters and the last
+two characters address the SFP ports.
+
+Each physical position is translated through the selected machine's
+`phys_to_log_port()` mapping before the ASIC mask is assembled. This keeps the
+command meaningful on boards whose copper and SFP ports are wired in a
+different logical order. Copper, SFP, external-PHY, and fixed-link media do not
+need different mask syntax; they all use the corresponding ASIC port bit.
+
+The aggregate command updates `0x1078` once and readbacks the complete effective
+user-port mask. CPU and reserved bits outside the machine's user-port range are
+preserved; an unused ASIC port position is cleared on an 8-port device. A
+failed readback restores the previous register value and does not report
+success. The single-port form performs the same `0x1078` read-modify-write
+behavior for compatibility.
+
 `0x4E1C` is not used for RLDP; it is the VLAN PVID register.
 The user-port mask is derived from the selected machine's
 `MACHINE_MIN_PORT` through `MACHINE_MAX_PORT`, rather than inferred from a
@@ -89,22 +116,29 @@ binary 8372/8373 choice.
 The current-state register `0x108c` is read-only. The firmware never writes a
 status event register to clear a port.
 
-For a blocked copper port, clear performs this sequence:
+For a blocked copper or SFP port, clear performs this sequence:
 
-1. Confirm that the PHY is administratively enabled.
-2. Set only the PHY Admin Disable bit in MMD31 register `0xa610`.
+1. Confirm that the port link is administratively enabled.
+2. For copper, set the PHY Admin Disable bit in MMD31 register `0xa610`.
+   For SFP, force the selected SerDes link OFF through its
+   `SDS_PAGE_FRC/SDS_REG_FRC` control.
 3. Wait 100 system ticks (500 ms at the current 200 Hz tick rate).
 4. Read `0x108c`, `0x1090`, and `0x1094` again.
-5. Restore the PHY Admin state.
+5. Restore the PHY or SerDes link state.
 6. Return success only if the target port bit is absent from the effective
    bitmap, including a matching `LEAVE_LOOP_STATE` indication.
 
 If the target port is already administratively disabled, the command fails
-without re-enabling it. SFP ports also fail because this clear path requires a
-copper PHY Admin toggle.
+without re-enabling it. SFP clear uses the SerDes itself and does not require a
+board-specific TX_DISABLE GPIO. The SerDes mode register `0x7b20` is not
+changed, so an SFP configured for 1G, 2.5G, or 10G keeps the same mode.
+
+Because the existing SerDes OFF/ON sequence contains its own hardware delays,
+an SFP clear briefly interrupts the physical link for about one second. A
+copper clear still uses the existing PHY Admin transition.
 
 If `LEAVE_LOOP_STATE` already indicates that the port left the loop, the
-pending software block is removed without another PHY bounce. Otherwise, the
+pending software block is removed without another link bounce. Otherwise, the
 ASIC re-evaluates a loop on link-down. Therefore clear is loop-group
 semantics: clearing one port may clear other ports in the same physical loop.
 If detection is still enabled and the cable loop remains present, the ASIC can
@@ -112,8 +146,8 @@ detect and block the port again on a later probe.
 
 The `clear` command never reports success from a local state change alone. It
 requires the read-only hardware bitmap to change. `clear` without a port first
-checks every blocked port, and does not toggle any PHY if one blocked port lacks
-a supported clear path.
+checks every blocked port, and does not toggle any PHY or SerDes if one blocked
+port is already disabled or lacks a supported clear path.
 
 ## Time interval
 
@@ -150,6 +184,7 @@ Supported commands:
 ```text
 loopdetect on
 loopdetect off
+loopdetect enable <ports-mask>
 loopdetect interval <seconds>
 loopdetect <port> enable
 loopdetect <port> disable
@@ -165,6 +200,7 @@ The following commands are startup-config commands:
 ```text
 loopdetect on
 loopdetect off
+loopdetect enable <ports-mask>
 loopdetect interval <seconds>
 loopdetect <port> enable
 loopdetect <port> disable
@@ -176,16 +212,26 @@ When the Web UI writes configuration, it retains:
 
 - the latest `on` or `off`;
 - the latest interval;
-- the latest enable/disable value for each port.
+- one aggregate enable mask containing the latest probe state of every port.
+
+Old startup configuration containing individual `loopdetect <port>
+enable|disable` lines remains valid. The Web UI emits aggregate masks for new
+changes and normalizes the old per-port lines into one mask when configuration
+is saved.
 
 The authenticated `/loop.json` endpoint contains:
 
+- `available`;
 - `on`;
 - `interval`;
 - `intervalMax` (65);
 - detection `count`;
 - `lastRx`;
 - per-port `probe`, `blocked`, and `link` state.
+
+Unavailable logical entries on machines with fewer than nine ports are omitted
+from the `ports` array. `available` is false on ASIC families that do not
+provide RLDP.
 
 `lastRx` is the most recently observed newly blocked logical port. ASIC loop
 traffic is generated internally, so no transmit-port field is exposed.
