@@ -162,8 +162,7 @@ var LANG = {
         loop_none: "none",
         loop_note: "Blocked ports stay blocked until explicitly cleared, including when loop detection is disabled.",
         loop_interval: "Time Interval [s]",
-        loop_backend: "Backend",
-        loop_interval_err: "Time Interval must be 1-32767 seconds",
+        loop_interval_err: "Time Interval must be 1-65 seconds",
         stp_pcs: "Path cost",
         stp_pcs_long: "Long (32 bit)",
         stp_pcs_short: "Short (16 bit)",
@@ -587,8 +586,7 @@ var LANG = {
         loop_none: "なし",
         loop_note: "遮断されたポートは、ループ検出を無効にしても、明示的に解除するまで遮断状態を維持します。",
         loop_interval: "Time Interval [秒]",
-        loop_backend: "バックエンド",
-        loop_interval_err: "Time Intervalは1～32767秒で指定してください",
+        loop_interval_err: "Time Intervalは1～65秒で指定してください",
         st_title: "ポート統計",
         st_h: "起動からの累計",
         st_txg: "TX 正常",
@@ -944,8 +942,7 @@ var LANG = {
         loop_none: "无",
         loop_note: "即使禁用环路检测，已阻断端口也会保持阻断，直到明确解除。",
         loop_interval: "检测间隔 [秒]",
-        loop_backend: "后端",
-        loop_interval_err: "检测间隔必须为1-32767秒",
+        loop_interval_err: "检测间隔必须为1-65秒",
         stp_pcs: "路径开销",
         stp_pcs_long: "长格式 (32 bit)",
         stp_pcs_short: "短格式 (16 bit)",
@@ -1511,8 +1508,7 @@ var LANG = {
         loop_none: "ninguna",
         loop_note: "Los puertos bloqueados permanecen bloqueados hasta su desbloqueo explícito, incluso si se desactiva la detección.",
         loop_interval: "Intervalo [s]",
-        loop_backend: "Backend",
-        loop_interval_err: "El intervalo debe ser 1-32767 segundos",
+        loop_interval_err: "El intervalo debe ser 1-65 segundos",
         stp_pcs: "Coste de ruta",
         stp_pcs_long: "Largo (32 bits)",
         stp_pcs_short: "Corto (16 bits)",
@@ -1752,8 +1748,7 @@ var LANG = {
         loop_none: "aucune",
         loop_note: "Les ports bloqués restent bloqués jusqu'à un déblocage explicite, même si la détection est désactivée.",
         loop_interval: "Intervalle [s]",
-        loop_backend: "Backend",
-        loop_interval_err: "L'intervalle doit être compris entre 1 et 32767 secondes",
+        loop_interval_err: "L'intervalle doit être compris entre 1 et 65 secondes",
         stp_pcs: "Coût du chemin",
         stp_pcs_long: "Long (32 bit)",
         stp_pcs_short: "Court (16 bit)",
@@ -2157,8 +2152,7 @@ var LANG = {
         loop_none: "keine",
         loop_note: "Blockierte Ports bleiben bis zum ausdrücklichen Aufheben blockiert, auch wenn die Erkennung deaktiviert wird.",
         loop_interval: "Zeitintervall [s]",
-        loop_backend: "Backend",
-        loop_interval_err: "Das Intervall muss 1-32767 Sekunden betragen",
+        loop_interval_err: "Das Intervall muss 1-65 Sekunden betragen",
         stp_pcs: "Pfadkosten-Format",
         stp_pcs_long: "Lang (32 Bit)",
         stp_pcs_short: "Kurz (16 Bit)",
@@ -2607,7 +2601,6 @@ var CONF_CMDS = [
     /^mtu\s+\d+\s+\d+$/,
     /^lldp\s+(on|off)$/,
     /^loopdetect\s+(on|off)$/,
-    /^loopdetect\s+backend\s+(software|asic)$/,
     /^loopdetect\s+interval\s+\d{1,5}$/,
     /^loopdetect\s+[1-9]\s+(enable|disable)$/,
     /^dhcpd\s+(on|off)$/,
@@ -4778,12 +4771,10 @@ function loopLoad() {
         });
         updateStrip();
         $("loop_en").checked = s.on;
-        $("loop_backend").value = s.backend;
         $("loop_interval").value = s.interval;
         $("loop_interval").max = s.intervalMax;
         $("looplast").textContent = s.lastRx < 0 ? t("loop_none") :
-            t("loop_last") + ": " + (s.lastTx < 0 ? s.lastRx : s.lastTx + " \u2192 " + s.lastRx) +
-                " (" + s.count + ")";
+            t("loop_last") + ": " + s.lastRx + " (" + s.count + ")";
         var tb = $("looptable").tBodies[0];
         tb.innerHTML = "";
         byPort(s.ports).forEach(function(p) {
@@ -4825,12 +4816,6 @@ $("loop_en").addEventListener("change", function() {
     var el = this;
     postCmd("loopdetect " + (el.checked ? "on" : "off")).then(loopLoad).catch(function() {
         el.checked = !el.checked;
-    });
-});
-$("loop_backend").addEventListener("change", function() {
-    var el = this;
-    postCmd("loopdetect backend " + el.value).then(loopLoad).catch(function() {
-        loopLoad();
     });
 });
 $("loopclearall").addEventListener("click", function() {
@@ -5807,7 +5792,6 @@ var CONF_OVERWRITE = [
     /^stp\s+(prio|hello|maxage|fwd|txhold|version|pathcost|bpdu)\b/,
     /^stp\s+(port\s+\d{1,2}|lag\s+[1-4])\s+(edge|cost|prio|guard|filter|p2p)\b/,
     /^igmp\b/, /^mtu\s+\d{1,2}\b/, /^storm\s+\d{1,2}\s+(bcast|mcast|ucast|umcast)\b/,
-    /^loopdetect\s+backend\b/,
     /^loopdetect\s+interval\b/,
     /^loopdetect\s+[1-9]\b/,
     /^dhcpd\s+(pool|netmask|gateway|dns|lease|settings)\b/,
@@ -5817,15 +5801,11 @@ var CONF_TOGGLE = [/^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|
 function mergeConf(base, texts) {
     var conf = base.slice();
     var seenLoop = {};
-    var seenLoopBackend = false;
     var seenLoopInterval = false;
     var seenDhcpd = {};
     var normalized = [];
     for (var b = conf.length - 1; b >= 0; b--) {
-        if (/^loopdetect\s+backend\b/.test(conf[b])) {
-            if (seenLoopBackend) continue;
-            seenLoopBackend = true;
-        }
+        if (/^loopdetect\s+backend\b/.test(conf[b])) continue;
         if (/^loopdetect\s+interval\b/.test(conf[b])) {
             if (seenLoopInterval) continue;
             seenLoopInterval = true;

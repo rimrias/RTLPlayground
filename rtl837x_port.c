@@ -10,7 +10,6 @@
 #include "rtl837x_common.h"
 #include "rtl837x_sfr.h"
 #include "rtl837x_regs.h"
-#include "rtl837x_loop.h"
 #include "rtl837x_port.h"
 #include "rtl837x_phy.h"
 #include "phy.h"
@@ -119,7 +118,6 @@ void port_pvid_set(uint8_t port, __xdata uint16_t pvid) __banked
 			if ((members >> i) & 1)
 				port_pvid_write(i, pvid);
 	}
-	loop_reconfigure();
 }
 
 uint16_t port_pvid_get(uint8_t port) __banked
@@ -143,7 +141,6 @@ void vlan_delete(uint16_t vlan) __banked
 	REG_WRITE(RTL837x_TBL_DATA_IN_A, 0, 0, 0, 0);
 	REG_WRITE(RTL837X_TBL_CTRL, vlan >> 8, vlan, TBL_VLAN, TBL_WRITE | TBL_EXECUTE);
 	wait_table_ready();
-	loop_reconfigure();
 }
 
 
@@ -248,7 +245,6 @@ void vlan_create(void) __banked
 	REG_WRITE(RTL837X_TBL_CTRL, vlan_settings.vlan >> 8, vlan_settings.vlan, TBL_VLAN, TBL_WRITE | TBL_EXECUTE);
 
 	wait_table_ready();
-	loop_reconfigure();
 }
 
 

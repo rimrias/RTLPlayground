@@ -20,7 +20,7 @@ only the following features are provided:
   temperatures, RX and TX power are displayed in the CLI and as mouse-over on the web
 - Mirror configuration
 - Link Aggregation Groups can be set up
-- Probe-based loop detection with receive-side port blocking
+- ASIC RLDP loop detection
 - Detailed information on port packet statistics
 - Small DHCP server for the management subnet
 - Configuration saved to flash via the web-interface
@@ -29,18 +29,22 @@ only the following features are provided:
 
 <img width="1673" height="977" alt="GUI" src="doc/images/gui.png" />
 
-While the firmware provides already considerable improvements over the original managed firmware,
-the firmware still lacks support for the proprietary Realtek loop prevention
-protocol as well as DHCP. The independent probe-based loop detection feature is
-described in [doc/loop-detection.md](doc/loop-detection.md). Spanning Tree is available (see [doc/stp.md](doc/stp.md)), but is
-a simplified implementation - read that document before enabling it on a
-switch you administer over the network. If you need these features, do not install the playground on your managed
-devices. In any case, installation is strongly discouraged unless you can at least make
+The RTL8372/RTL8373 ASIC RLDP engine generates and detects loop probes. The
+firmware polls ASIC loop state, flushes learned L2 entries for a detected port,
+and disables forwarding for that port. It does not generate or process a
+private CPU software-probe protocol. See
+[doc/loop-detection.md](doc/loop-detection.md) for requirements, STP
+interaction, and clearing behavior. Spanning Tree is available (see
+[doc/stp.md](doc/stp.md)), but is a simplified implementation - read that
+document before enabling it on a switch you administer over the network.
+In any case, installation is strongly discouraged unless you can at least make
 a backup of the original flash content via a SOIC clamp such as also used for BIOS
 backups and can re-install that firmware in case something is wrong. For this no soldering
 skills are necessary.
 
-The firmware supports all hardware features of devices with
+The firmware targets devices with these common port layouts. Actual support is
+board-specific and depends on the configured PHY, SFP, LED, and GPIO hardware.
+
 - 4 2.5GBit ports + 2 SFP+ ports
 - 5 2.5GBIT + 1 SFP+ port
 - 8 2.5GBit + 1 SFP+ port
@@ -98,7 +102,7 @@ Build the firmware (replace MACHINE with your target, e.g. `DEFAULT_8C_1SFP`):
 docker run --rm -v $(pwd):/workspace rtlplayground-dev make MACHINE=DEFAULT_8C_1SFP
 ```
 
-The resulting `.bin` file appears in `output/` on your host.
+The resulting `.bin` file appears in `output/<MACHINE>/` on your host.
 
 Build the OEM web upgrade bin (after building the firmware bin)
 
@@ -191,8 +195,8 @@ Now, building the firmware image should work.
 
 Note, that the image generated ends in .bin, not .img, in order to make IMSProg happy.
 
-image location is stored in `RTLPlayground/output/rtlplayground_version_machine.bin`
-for example
+The default output is
+`output/<machine>/rtlplayground-v<version>-<git>-<machine>.bin`, for example:
 ```
 rtlplayground-v0.1.0-12c98ba-dirty-LIANGUO_ZX_SWTGW215AS.bin
 ```
@@ -212,7 +216,7 @@ Then
 cd installer
 make 
 ```
-image location is stored in  `RTLPlayground/installer/output/rtlplayground_oem_upgrade.bin`
+The image is stored in `installer/output/rtlplayground_oem_upgrade.bin`.
 
 > [!CAUTION]
 > This image must ONLY be used for original OEM firmware web interface firmware upgrade.
@@ -253,8 +257,8 @@ Unmanaged switch cannot be flashed this way (see 5).
 Go to "Firmware update" tab, select the correct file.
 
 > [!IMPORTANT]
-> If your device already runs RTLPlayground, you must upload the binary file /RTLPlayground/output/rtlplayground_Version_Machine.bin
-> If your device is OEM, you must upload the binary file /RTLPlayground/installer/output/rtlplayground_oem_upgrade.bin
+> If your device already runs RTLPlayground, upload `output/<machine>/rtlplayground-v<version>-<git>-<machine>.bin`. With default output settings, `output/rtlplayground.bin` is a symlink to the same image.
+> If your device runs OEM firmware, upload `installer/output/rtlplayground_oem_upgrade.bin`.
 
 > [!CAUTION]
 > Check one more time that your device matches the machine type before flashing.
@@ -275,7 +279,7 @@ This is also the only way to unbrick your device if something went wrong.
 > [!IMPORTANT]
 > You need a SOIC-8 clip to flash the ROM chip directly onboard.
 > Alternatively you can de-solder the flash chip and install a SOIC adapter).
-> For flashing the chip directly, you must use the binary file /RTLPlayground/output/rtlplayground_Version_Machine.bin
+> For flashing the chip directly, use `output/<machine>/rtlplayground-v<version>-<git>-<machine>.bin`.
 
 > [!CAUTION]
 > As you need to open your switch case, consider that the warranty is gone.
