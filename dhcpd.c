@@ -120,6 +120,15 @@ static bool dhcpd_address_valid(const __xdata uint8_t *address) __reentrant
 	return address[0] && address[0] < 224 && address[3] && address[3] != 255;
 }
 
+static void dhcpd_output(void) __reentrant
+{
+	uint16_t saved_vlan = management_vlan;
+
+	management_vlan = dhcpd_vlan;
+	tcpip_output();
+	management_vlan = saved_vlan;
+}
+
 static bool dhcpd_pool_valid(const __xdata struct dhcpd_config *config) __reentrant
 {
 	static const __xdata uint8_t * __xdata address, * __xdata gateway;
@@ -799,7 +808,7 @@ bool dhcpd_input(void) __banked __reentrant
 		uip_arp_service_input();
 		uip_ipaddr_copy(uip_hostaddr, dhcpd_saved_host);
 		if (uip_len)
-			tcpip_output_vlan(uip_buf, uip_len, dhcpd_vlan);
+			dhcpd_output();
 		return true;
 	}
 	if (uip_buf[UIP_LLH_LEN - 2] != 0x08
@@ -817,7 +826,7 @@ bool dhcpd_input(void) __banked __reentrant
 	uip_ipaddr_copy(uip_hostaddr, dhcpd_saved_host);
 	if (uip_len) {
 		uip_arp_dhcp_output();
-		tcpip_output_vlan(uip_buf, uip_len, dhcpd_vlan);
+		dhcpd_output();
 	}
 	return true;
 #undef DHCPD_IP

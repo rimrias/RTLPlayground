@@ -50,6 +50,9 @@ static uint8_t release_ciaddr_valid;
 static uint16_t process_calls;
 static uint16_t service_arp_calls;
 static uint16_t dhcp_output_calls;
+static uint16_t packet_output_calls;
+static uint16_t packet_output_vlan;
+static bool keep_service_output;
 static char output[256];
 static uint16_t output_len;
 
@@ -75,22 +78,23 @@ void uip_process(uint8_t flag)
 {
 	(void)flag;
 	process_calls++;
-	uip_len = 0;
+	if (!keep_service_output)
+		uip_len = 0;
 }
 void uip_arp_service_input(void)
 {
 	service_arp_calls++;
-	uip_len = 0;
+	if (!keep_service_output)
+		uip_len = 0;
 }
 void uip_arp_dhcp_output(void)
 {
 	dhcp_output_calls++;
 }
-void tcpip_output_vlan(uint8_t *buffer, uint16_t len, uint16_t vlan)
+void tcpip_output(void)
 {
-	(void)buffer;
-	(void)len;
-	(void)vlan;
+	packet_output_calls++;
+	packet_output_vlan = management_vlan;
 }
 void write_char(char c)
 {
@@ -150,6 +154,9 @@ static void reset(void)
 	process_calls = 0;
 	service_arp_calls = 0;
 	dhcp_output_calls = 0;
+	packet_output_calls = 0;
+	packet_output_vlan = 0;
+	keep_service_output = false;
 	output_len = 0;
 	output[0] = 0;
 	dhcpd_init();
@@ -538,14 +545,22 @@ int main(void)
 			CHECK(!dhcpd_input() && !process_calls,
 			      "DHCP service ignores packets on the management VLAN");
 			rx_packet_vlan = 8;
+			keep_service_output = true;
 			CHECK(dhcpd_input() && process_calls == 1
-			      && !memcmp((uint8_t *)uip_hostaddr, original_host, 4),
+			      && !memcmp((uint8_t *)uip_hostaddr, original_host, 4)
+			      && packet_output_calls == 1
+			      && packet_output_vlan == 8
+			      && management_vlan == 1,
 			      "DHCP service processes its selected VLAN and restores the host address");
 			uip_buf[UIP_LLH_LEN - 2] = 0x08;
 			uip_buf[UIP_LLH_LEN - 1] = 0x06;
 			uip_len = UIP_LLH_LEN + sizeof(struct uip_udpip_hdr);
-			CHECK(dhcpd_input() && service_arp_calls == 1,
+			CHECK(dhcpd_input() && service_arp_calls == 1
+			      && packet_output_calls == 2
+			      && packet_output_vlan == 8
+			      && management_vlan == 1,
 			      "the alternate service VLAN answers ARP through its service path");
+			keep_service_output = false;
 		}
 	}
 

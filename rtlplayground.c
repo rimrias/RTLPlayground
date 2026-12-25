@@ -899,37 +899,33 @@ void delay(uint16_t t)
  * Adds TX Header to uip_buf and calls nic_tx_packet to send the packet
  * over the wire
  */
-void tcpip_output_vlan(__xdata uint8_t *buffer, uint16_t len, uint16_t vlan)
+void tcpip_output(void)
 {
-	__xdata struct nonq_frame *frame = (__xdata struct nonq_frame *)buffer;
-	__xdata struct q_frame *tagged = (__xdata struct q_frame *)buffer;
-	uint16_t ethertype = *(__xdata uint16_t *)(buffer + RTL_FRAME_DESC_SIZE
-						  + 2 * sizeof(struct uip_eth_addr));
-
 	if (dhcpd_output_unicast) {
-		memcpy(frame->dst.addr, dhcpd_output_mac, MAC_ADDR_LEN);
+		memcpy(FRAME->dst.addr, dhcpd_output_mac, MAC_ADDR_LEN);
 		memcpy(IP_OUT->destipaddr, dhcpd_output_ip, 4);
 		IP_OUT->ipchksum = 0;
 		dhcpd_output_unicast = false;
 	}
 	// Add TX-TAG
-	frame->tx_seq = tx_seq++;
-	frame->chksum_flags = 0x07;    // Enable all checksums
-	frame->reserved_1[0] = 0x00; frame->reserved_1[1] = 0x00;
-	frame->len = len;
-	frame->reserved_2[0] = 0x00; frame->reserved_2[1] = 0x00;
+	FRAME->tx_seq = tx_seq++;
+	FRAME->chksum_flags = 0x07;    // Enable all checksums
+	FRAME->reserved_1[0] = 0x00; FRAME->reserved_1[1] = 0x00;
+	FRAME->len = uip_len;
+	FRAME->reserved_2[0] = 0x00; FRAME->reserved_2[1] = 0x00;
 
-	// For the selected VLAN we insert an 802.1Q VLAN tag, but never into a
+	// For the management VLAN we insert an 802.1Q VLAN tag, but never into a
 	// CPU-tagged frame, where the ASIC expects its tag right behind the addresses
-	frame_tagged = vlan && ethertype != HTONS(RTL_FRAME_TAG_ID);
-	if (frame_tagged) {
+	frame_tagged = false;
+	if (management_vlan && FRAME_ETHERTYPE != HTONS(RTL_FRAME_TAG_ID)) {
+		frame_tagged = true;
 		// Shift the ethernet header before the HW type including the rtl_frame_desc to the beginning of uip_buf
 		// to allow space to insert the dot 1Q tag
 		for (uint8_t i = 0; i < sizeof(struct q_frame) - DOT_1Q_TAG_SIZE; i++)
-			buffer[i] = buffer[i + DOT_1Q_TAG_SIZE];
-		tagged->len += DOT_1Q_TAG_SIZE;
-		tagged->tpid = HTONS(0x8100);  // Change ether-type to Dot1Q
-		tagged->tci = HTONS(vlan);
+			uip_buf[i] = uip_buf[i + DOT_1Q_TAG_SIZE];
+		FRAME_Q->len += DOT_1Q_TAG_SIZE;
+		FRAME_Q->tpid = HTONS(0x8100);  // Change ether-type to Dot1Q
+		FRAME_Q->tci = HTONS(management_vlan);
 	}
 
 	reg_read_m(RTL837X_REG_CPU_TX_CURR_PKT);
@@ -939,20 +935,15 @@ void tcpip_output_vlan(__xdata uint8_t *buffer, uint16_t len, uint16_t vlan)
 	// Move data over from xmem buffer to ASIC side using DMA. A VLAN-tagged
 	// frame starts at uip_buf; an untagged frame retains four bytes of padding.
 	if (frame_tagged)
-		nic_tx_packet(buffer, tagged->len, ring_ptr);
+		nic_tx_packet(uip_buf, FRAME_Q->len, ring_ptr);
 	else
-		nic_tx_packet(buffer + VLAN_TAG_SIZE, frame->len, ring_ptr);
+		nic_tx_packet(uip_buf + VLAN_TAG_SIZE, FRAME->len, ring_ptr);
 
 	// New position of the ring-pointer on the NIC-side indicates number of bytes transmitted
 	reg_read_m(RTL837X_REG_NIC_TX_CURR_PKT);
 
 	// Do actual TX of data on ASIC side
 	REG_SET(RTL837X_REG_NIC_TXCMD, 1);
-}
-
-void tcpip_output(void)
-{
-	tcpip_output_vlan(uip_buf, uip_len, management_vlan);
 }
 
 
