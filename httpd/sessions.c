@@ -11,8 +11,8 @@
  * (authenticated); the reply is written to outbuf at slen.
  */
 
-#pragma codeseg BANK3
-#pragma constseg BANK3
+#pragma codeseg BANK4
+#pragma constseg BANK4
 
 #include <stdint.h>
 #include "rtl837x_common.h"

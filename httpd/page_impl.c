@@ -41,6 +41,8 @@ extern __xdata uint32_t cont_addr;
 extern __code const uint8_t * __code const hex;
 extern __xdata uip_ipaddr_t uip_hostaddr, uip_draddr, uip_netmask;
 
+extern __xdata uint32_t second_counter;
+
 extern __xdata uint8_t sfr_data[4];
 extern __xdata uint8_t sfp_pins_last;
 extern __xdata uint8_t vlan_names[VLAN_NAMES_SIZE];
@@ -245,7 +247,10 @@ void send_basic_info(void)
 	str_code_to_html("\"," JSONQUOTE("build_date") ":\"");
 	str_code_to_html(BUILD_DATE);
 	str_code_to_html("\"," JSONQUOTE("uptime") ":\"0x");
-	reg_to_html_long(RTL837X_REG_SEC_COUNTER);
+	byte_to_html(second_counter >> 24);
+	byte_to_html((second_counter >> 16) & 0xff);
+	byte_to_html((second_counter >> 8) & 0xff);
+	byte_to_html(second_counter & 0xff);
 	str_code_to_html("\"," JSONQUOTE("hw_ver") ":\"");
 	str_code_to_html(machine.machine_name);
 	str_code_to_html("\"," JSONQUOTE("pcb_ver") ":\"");
@@ -395,7 +400,7 @@ void send_l2(uint16_t idx)
 		uint8_t port = 0;
 		uint8_t lag;
 		reg_read_m(RTL837x_TBL_DATA_0);
-		REG_WRITE(RTL837x_TBL_DATA_0, sfr_data[0], sfr_data[1] & 0xfc, sfr_data[2] | (TBL_LUTREAD_NEXT_L2UC << 6), sfr_data[3]);
+		REG_WRITE(RTL837x_TBL_DATA_0, sfr_data[0], sfr_data[1] & 0xf8, sfr_data[2] | (TBL_LUTREAD_NEXT_L2UC << 6), sfr_data[3]);
 
 		REG_WRITE(RTL837X_TBL_CTRL, entry >> 8, entry, TBL_L2_UNICAST, TBL_EXECUTE);
 		do {
@@ -683,18 +688,20 @@ void send_lldp(void)
 void send_loop(void)
 {
 	uint16_t links = port_link_mask();
+	uint8_t emitted = 0;
 
 	dbg_string("send_loop called\n");
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
-	str_code_to_html("{" JSONQUOTE("on") ":");
+	str_code_to_html("{" JSONQUOTE("available") ":");
+	bool_to_json(SOC_FAMILY == RTL837X);
+	str_code_to_html("," JSONQUOTE("on") ":");
 	bool_to_json(loop_enabled);
+	str_code_to_html("," JSONQUOTE("interval") ":");
+	itoa16_html(loop_interval_s);
+	str_code_to_html("," JSONQUOTE("intervalMax") ":");
+	itoa16_html(LOOP_MAX_INTERVAL_S);
 	str_code_to_html("," JSONQUOTE("count") ":");
 	itoa16_html(loop_detect_count);
-	str_code_to_html("," JSONQUOTE("lastTx") ":");
-	if (loop_last_tx_port == 0xff)
-		str_code_to_html("-1");
-	else
-		itoa_html(machine.log_to_phys_port[loop_last_tx_port]);
 	str_code_to_html("," JSONQUOTE("lastRx") ":");
 	if (loop_last_rx_port == 0xff)
 		str_code_to_html("-1");
@@ -702,6 +709,10 @@ void send_loop(void)
 		itoa_html(machine.log_to_phys_port[loop_last_rx_port]);
 	str_code_to_html("," JSONQUOTE("ports") ":[");
 	for (uint8_t port = MACHINE_MIN_PORT; port <= MACHINE_MAX_PORT; port++) {
+		if (machine.log_to_phys_port[port] == NOP)
+			continue;
+		if (emitted++)
+			char_to_html(',');
 		str_code_to_html("{" JSONQUOTE("port") ":");
 		itoa_html(machine.log_to_phys_port[port]);
 		str_code_to_html("," JSONQUOTE("name") ":\"");
@@ -714,8 +725,6 @@ void send_loop(void)
 		str_code_to_html("," JSONQUOTE("link") ":");
 		bool_to_json(!!(links & PORT_BIT(port)));
 		char_to_html('}');
-		if (port < MACHINE_MAX_PORT)
-			char_to_html(',');
 	}
 	str_code_to_html("]}");
 }

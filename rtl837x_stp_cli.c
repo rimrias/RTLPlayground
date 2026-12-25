@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 #include "rtl837x_common.h"
+#include "rtl837x_loop.h"
 #include "rtl837x_stp.h"
 #include "machine.h"
 
@@ -32,6 +33,11 @@ void stp_parse(void) __banked __reentrant
 	uint8_t port;
 
 	if (cmd_compare(1, "on")) {
+		if (loop_enabled) {
+			print_string("Error: disable ASIC RLDP before enabling STP\n");
+			err_status = ERR_INVALID_ARGUMENT;
+			return;
+		}
 		print_string("STP enabled\n");
 		stp_enabled = 1;
 		stp_setup();

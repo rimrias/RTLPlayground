@@ -16,6 +16,7 @@
 #include "rtl837x_flash.h"
 #include "syslog.h"
 #include "dhcp.h"
+#include "rtl837x_loop.h"
 #include "rtl837x_phy.h"
 #include <test/support.h>
 #include "rtl837x_lacp.h"
@@ -75,6 +76,7 @@ uint16_t slen;
 uint16_t management_vlan = 1;
 uint16_t cont_len;
 uint32_t cont_addr;
+uint32_t second_counter;
 uint8_t  vlan_names[VLAN_NAMES_SIZE];
 uint16_t vlan_ptr;
 uint8_t  sfp_pins_last = 0xff;
@@ -117,12 +119,11 @@ bool     stp_enabled;
 bool lldp_enabled;
 uint16_t lldp_logical_port_status;
 bool loop_enabled;
+uint16_t loop_interval_s = 2;
 uint16_t loop_probe_ports;
 uint16_t loop_blocked_ports;
 uint16_t loop_detect_count;
-uint8_t loop_last_tx_port = 0xff;
 uint8_t loop_last_rx_port = 0xff;
-void loop_reconfigure(void) {}
 
 
 uip_ipaddr_t uip_hostaddr, uip_draddr, uip_netmask;

@@ -161,6 +161,8 @@ var LANG = {
         loop_last: "Last detection",
         loop_none: "none",
         loop_note: "Blocked ports stay blocked until explicitly cleared, including when loop detection is disabled.",
+        loop_interval: "Time Interval [s]",
+        loop_interval_err: "Time Interval must be 1-65 seconds",
         stp_pcs: "Path cost",
         stp_pcs_long: "Long (32 bit)",
         stp_pcs_short: "Short (16 bit)",
@@ -583,6 +585,8 @@ var LANG = {
         loop_last: "最後の検出",
         loop_none: "なし",
         loop_note: "遮断されたポートは、ループ検出を無効にしても、明示的に解除するまで遮断状態を維持します。",
+        loop_interval: "Time Interval [秒]",
+        loop_interval_err: "Time Intervalは1～65秒で指定してください",
         st_title: "ポート統計",
         st_h: "起動からの累計",
         st_txg: "TX 正常",
@@ -937,6 +941,8 @@ var LANG = {
         loop_last: "最近检测",
         loop_none: "无",
         loop_note: "即使禁用环路检测，已阻断端口也会保持阻断，直到明确解除。",
+        loop_interval: "检测间隔 [秒]",
+        loop_interval_err: "检测间隔必须为1-65秒",
         stp_pcs: "路径开销",
         stp_pcs_long: "长格式 (32 bit)",
         stp_pcs_short: "短格式 (16 bit)",
@@ -1501,6 +1507,8 @@ var LANG = {
         loop_last: "Última detección",
         loop_none: "ninguna",
         loop_note: "Los puertos bloqueados permanecen bloqueados hasta su desbloqueo explícito, incluso si se desactiva la detección.",
+        loop_interval: "Intervalo [s]",
+        loop_interval_err: "El intervalo debe ser 1-65 segundos",
         stp_pcs: "Coste de ruta",
         stp_pcs_long: "Largo (32 bits)",
         stp_pcs_short: "Corto (16 bits)",
@@ -1739,6 +1747,8 @@ var LANG = {
         loop_last: "Dernière détection",
         loop_none: "aucune",
         loop_note: "Les ports bloqués restent bloqués jusqu'à un déblocage explicite, même si la détection est désactivée.",
+        loop_interval: "Intervalle [s]",
+        loop_interval_err: "L'intervalle doit être compris entre 1 et 65 secondes",
         stp_pcs: "Coût du chemin",
         stp_pcs_long: "Long (32 bit)",
         stp_pcs_short: "Court (16 bit)",
@@ -2141,6 +2151,8 @@ var LANG = {
         loop_last: "Letzte Erkennung",
         loop_none: "keine",
         loop_note: "Blockierte Ports bleiben bis zum ausdrücklichen Aufheben blockiert, auch wenn die Erkennung deaktiviert wird.",
+        loop_interval: "Zeitintervall [s]",
+        loop_interval_err: "Das Intervall muss 1-65 Sekunden betragen",
         stp_pcs: "Pfadkosten-Format",
         stp_pcs_long: "Lang (32 Bit)",
         stp_pcs_short: "Kurz (16 Bit)",
@@ -2589,6 +2601,8 @@ var CONF_CMDS = [
     /^mtu\s+\d+\s+\d+$/,
     /^lldp\s+(on|off)$/,
     /^loopdetect\s+(on|off)$/,
+    /^loopdetect\s+enable\s+[01]{1,9}$/,
+    /^loopdetect\s+interval\s+\d{1,5}$/,
     /^loopdetect\s+[1-9]\s+(enable|disable)$/,
     /^dhcpd\s+(on|off)$/,
     /^dhcpd\s+pool\s+\d{1,3}\s+\d{1,3}$/,
@@ -4747,6 +4761,17 @@ tabHooks.lldp = {
     enter: lldpLoad
 };
 
+function loopPortMask(ports, changedPort, enabled) {
+    return ports.filter(function(p) {
+        return p.port >= 1 && p.port <= 9;
+    }).sort(function(a, b) {
+        return a.port - b.port;
+    }).map(function(p) {
+        var on = p.port === changedPort ? enabled : p.probe;
+        return on ? "1" : "0";
+    }).join("");
+}
+
 function loopLoad() {
     return getJSON("/loop.json").then(function(s) {
         var blocked = {};
@@ -4758,8 +4783,10 @@ function loopLoad() {
         });
         updateStrip();
         $("loop_en").checked = s.on;
-        $("looplast").textContent = s.lastTx < 0 ? t("loop_none") :
-            t("loop_last") + ": " + s.lastTx + " \u2192 " + s.lastRx + " (" + s.count + ")";
+        $("loop_interval").value = s.interval;
+        $("loop_interval").max = s.intervalMax;
+        $("looplast").textContent = s.lastRx < 0 ? t("loop_none") :
+            t("loop_last") + ": " + s.lastRx + " (" + s.count + ")";
         var tb = $("looptable").tBodies[0];
         tb.innerHTML = "";
         byPort(s.ports).forEach(function(p) {
@@ -4773,7 +4800,8 @@ function loopLoad() {
                     type: "checkbox",
                     onchange: function() {
                         var el = this;
-                        postCmd("loopdetect " + p.port + " " + (this.checked ? "enable" : "disable"))
+                        postCmd("loopdetect enable " +
+                                loopPortMask(s.ports, p.port, this.checked))
                             .then(loopLoad).catch(function() {
                                 el.checked = !el.checked;
                             });
@@ -4787,12 +4815,13 @@ function loopLoad() {
                 class: "ctl",
                 text: t("loop_clear"),
                 onclick: function() {
-                    postCmd("loopdetect clear " + p.port).then(loopLoad).catch(function() {});
+                    postCmd("loopdetect clear " + p.port).then(loopReload, loopReload);
                 }
             });
             clear.disabled = !p.blocked;
             tr.insertCell().appendChild(clear);
         });
+        $("loopclearall").disabled = !s.ports.some(function(p) { return p.blocked; });
     });
 }
 
@@ -4803,11 +4832,25 @@ $("loop_en").addEventListener("change", function() {
     });
 });
 $("loopclearall").addEventListener("click", function() {
-    postCmd("loopdetect clear").then(loopLoad).catch(function() {});
+    postCmd("loopdetect clear").then(loopReload, loopReload);
+});
+$("loop_timing_apply").addEventListener("click", function() {
+    var interval = Number($("loop_interval").value);
+    if (!Number.isInteger(interval) || interval < 1 || interval > Number($("loop_interval").max)) {
+        toast(t("loop_interval_err"));
+        return;
+    }
+    postCmd("loopdetect interval " + interval)
+        .then(loopLoad).catch(function() {});
 });
 var loopPoller = new Poller(function() {
     return loopLoad().catch(function() {})
 }, 3000);
+
+function loopReload() {
+    loopLoad().catch(function() {});
+}
+
 tabHooks.loop = {
     enter: function() {
         loopPoller.start()
@@ -5767,6 +5810,8 @@ var CONF_OVERWRITE = [
     /^stp\s+(prio|hello|maxage|fwd|txhold|version|pathcost|bpdu)\b/,
     /^stp\s+(port\s+\d{1,2}|lag\s+[1-4])\s+(edge|cost|prio|guard|filter|p2p)\b/,
     /^igmp\b/, /^mtu\s+\d{1,2}\b/, /^storm\s+\d{1,2}\s+(bcast|mcast|ucast|umcast)\b/,
+    /^loopdetect\s+interval\b/,
+    /^loopdetect\s+enable\s+[01]{1,9}\b/,
     /^loopdetect\s+[1-9]\b/,
     /^dhcpd\s+(pool|netmask|gateway|dns|lease|settings)\b/,
 ];
@@ -5775,9 +5820,19 @@ var CONF_TOGGLE = [/^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|
 function mergeConf(base, texts) {
     var conf = base.slice();
     var seenLoop = {};
+    var seenLoopInterval = false;
     var seenDhcpd = {};
     var normalized = [];
     for (var b = conf.length - 1; b >= 0; b--) {
+        if (/^loopdetect\s+backend\b/.test(conf[b])) continue;
+        if (/^loopdetect\s+interval\b/.test(conf[b])) {
+            if (seenLoopInterval) continue;
+            seenLoopInterval = true;
+        }
+        if (/^loopdetect enable [01]{1,9}$/.test(conf[b])) {
+            if (seenLoop.mask) continue;
+            seenLoop.mask = true;
+        }
         var lm = conf[b].match(/^loopdetect(?: ([1-9]))? (?:on|off|enable|disable)$/);
         if (lm) {
             var lk = lm[1] || "global";
@@ -5820,6 +5875,11 @@ function mergeConf(base, texts) {
             }
             if ((m = line.match(/^lag (\d) lacp off$/))) {
                 drop(new RegExp("^lag " + m[1] + " lacp( |$)"));
+                return;
+            }
+            if (/^loopdetect enable [01]{1,9}$/.test(line)) {
+                drop(/^loopdetect (?:[1-9] (?:enable|disable)|enable [01]{1,9})$/);
+                conf.push(line);
                 return;
             }
             if (line === "mirror off") {
@@ -6008,11 +6068,16 @@ $("saveBtn").addEventListener("click", function() {
     Promise.all([
         getText("/config"),
         getText("/cmd_log"),
+        getJSON("/loop.json"),
     ]).then(function(r) {
         var cur = r[0].replace(/\0[\s\S]*$/, "").split(/\r?\n/).map(function(l) {
             return l.trim().replace(/\s+/g, " ")
         }).filter(Boolean);
-        var merged = mergeConf(cur, [r[1].replace(/\0[\s\S]*$/, "")]);
+        var texts = [r[1].replace(/\0[\s\S]*$/, "")];
+        var mask = loopPortMask(r[2].ports);
+        if (r[2].available && mask)
+            texts.push("loopdetect enable " + mask);
+        var merged = mergeConf(cur, texts);
         writeConfig(merged.join("\n"), t("cw_save_title"), true);
     }).catch(function(e) {
         toast(e.message || String(e), "err")

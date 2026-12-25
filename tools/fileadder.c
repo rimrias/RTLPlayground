@@ -17,9 +17,11 @@
 
 #define OFFSET 2
 
-// Use a 4MB buffer, the same as the flash rom size
+// Minimum image buffer size (4MB); grown at runtime to fit the input image
+// and the requested output size (-s), e.g. for 16MB flash chips
 #define BUFFER_SIZE 0x400000
-char buffer[BUFFER_SIZE];
+char *buffer;
+size_t buf_size;
 // Individual files are read and optionally compressed via this temporary buffer
 char scratch[BUFFER_SIZE];
 FILE *inptr, *dataptr, *ofile;
@@ -307,9 +309,11 @@ int main(int argc, char **argv)
 	if (!arg_index)
 		argp_usage (0);
 
-	memset(buffer, 0, BUFFER_SIZE);
-
 	size_t filesize = 0;
+	buf_size = BUFFER_SIZE;
+	if (arguments.size > 0 && (size_t)arguments.size > buf_size)
+		buf_size = arguments.size;
+
 	if (argv[arg_index]) {
 		inptr = fopen(argv[arg_index], "rb");
 		if (inptr == NULL) {
@@ -321,11 +325,18 @@ int main(int argc, char **argv)
 		filesize = ftell(inptr);
 		rewind(inptr);
 		printf("Input file size: %ld\n", filesize);
-		if (filesize > BUFFER_SIZE) {
-			printf("File too large.\n");
-			return 5;
-		}
-		size_t bytes_read = fread(buffer, 1, sizeof(buffer), inptr);
+		if (filesize > buf_size)
+			buf_size = filesize;
+	}
+
+	buffer = calloc(1, buf_size);
+	if (!buffer) {
+		perror("Cannot allocate image buffer");
+		return 5;
+	}
+
+	if (argv[arg_index]) {
+		size_t bytes_read = fread(buffer, 1, buf_size, inptr);
 
 		printf("Bytes read: %ld\n", bytes_read);
 
@@ -387,10 +398,10 @@ int main(int argc, char **argv)
 			size_t data_read = addfile(pathbuffer, scratch, sizeof(scratch));
 			data_read = replaceCalls(scratch, data_read);
 			if (arguments.gzip) {
-				data_read = gzipBuffer(scratch, data_read, &buffer[addr], sizeof(buffer) - addr);
+				data_read = gzipBuffer(scratch, data_read, &buffer[addr], buf_size - addr);
 			} else {
-				if (data_read > sizeof(buffer) - addr) {
-					fprintf(stderr, "%s: data exceeds buffer by %zu bytes\n", pathbuffer, addr + data_read - sizeof(buffer));
+				if (data_read > buf_size - addr) {
+					fprintf(stderr, "%s: data exceeds buffer by %zu bytes\n", pathbuffer, addr + data_read - buf_size);
 					exit(5);
 				}
 				memcpy(&buffer[addr], scratch, data_read);
@@ -412,7 +423,11 @@ int main(int argc, char **argv)
 			free(entries[e]);
 		free(entries);
 	} else {
-		size_t data_read = addfile(arguments.data_file, &buffer[arguments.address], sizeof(buffer) - arguments.address);
+		if (arguments.address < 0 || (size_t)arguments.address >= buf_size) {
+			fprintf(stderr, "Address 0x%x is outside the 0x%zx byte image\n", arguments.address, buf_size);
+			return 5;
+		}
+		size_t data_read = addfile(arguments.data_file, &buffer[arguments.address], buf_size - arguments.address);
 
 		if (data_read) {
 			if (arguments.add_zero) {
@@ -444,10 +459,12 @@ int main(int argc, char **argv)
 			printf("Cannot open %s\n", arguments.output_file);
 			return 5;
 		}
-		size_t written = write(outptr, buffer, filesize);
+		ssize_t written = write(outptr, buffer, filesize);
+		if (written < 0)
+			perror("write");
 		close(outptr);
 
-		if (written != filesize) {
+		if (written != (ssize_t)filesize) {
 			printf("Error writing output file.\n");
 			if (arguments.overwrite)
 				unlink(tmpfilename);

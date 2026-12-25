@@ -79,6 +79,8 @@ enum sds_modes
 };
 
 void sds_pcs_config(uint8_t sds, __xdata enum sds_modes interface, __xdata bool en_inband) __banked;
+bool sds_link_get(uint8_t sds) __banked;
+bool sds_link_set(uint8_t sds, bool enabled) __banked;
 
 #endif
 

@@ -20,6 +20,13 @@ struct sds_patch_entry {
 };
 
 #define LAST {0xff, 0xff, 0xffff}
+#define SDS_FRC_LINK_MASK \
+	(SDS_FRC_RX_EN_ON_MASK | SDS_FRC_RX_EN_VAL_MASK \
+	 | SDS_FRC_PDOWN_ON_MASK | SDS_FRC_PDOWN_VAL_MASK \
+	 | SDS_FRC_CMU_EN_ON_MASK | SDS_FRC_CMU_EN_VAL_MASK)
+#define SDS_FRC_LINK_OFF \
+	(SDS_FRC_RX_EN_ON_MASK | SDS_FRC_PDOWN_ON_MASK \
+	 | SDS_FRC_PDOWN_VAL_MASK | SDS_FRC_CMU_EN_ON_MASK)
 
 static __code const struct sds_patch_entry patch_an_10p3125g_a[] = {
 	{0x21, 0x10, 0x4480},
@@ -255,6 +262,31 @@ void static serdes_on(uint8_t sds) {
 	sds_modify(sds, SDS_PAGE_FRC, SDS_REG_FRC, SDS_FRC_RX_EN_VAL_MASK | SDS_FRC_RX_EN_ON_MASK, 0);
 	// Delay 50mS
 	delay(10);
+}
+
+bool sds_link_get(uint8_t sds) __banked
+{
+	if (sds > 1)
+		return false;
+	sds_read(sds, SDS_PAGE_FRC, SDS_REG_FRC);
+	return (SFR_DATA_U16 & SDS_FRC_LINK_MASK) == 0;
+}
+
+bool sds_link_set(uint8_t sds, bool enabled) __banked
+{
+	uint16_t expected;
+
+	if (sds > 1)
+		return false;
+	if (enabled) {
+		serdes_on(sds);
+		expected = 0;
+	} else {
+		serdes_off(sds);
+		expected = SDS_FRC_LINK_OFF;
+	}
+	sds_read(sds, SDS_PAGE_FRC, SDS_REG_FRC);
+	return (SFR_DATA_U16 & SDS_FRC_LINK_MASK) == expected;
 }
 
 void static serdes_reset_x(uint8_t sds) {
@@ -506,7 +538,7 @@ void sds_pcs_config(uint8_t sds, __xdata enum sds_modes interface, __xdata bool 
 	if (sds == 0) {
 		// SDD0: 1f << 0
 		sfr_data[3] &= ~(0x1f << 0);
-		sfr_data[3] |= (interface == SDS_OFF ? SDS_SGMII : interface) << 0;
+		sfr_data[3] |= (interface << 0);
 	} else {
 		// SDS1: 1f << 5
 		sfr_data[3] &= ~(0x1f << 5);

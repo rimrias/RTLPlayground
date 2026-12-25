@@ -362,6 +362,7 @@ void phy_set_speed(void) __banked
 			print_string("UNKNOWN");
 			break;
 		}
+
 	}
 	write_char('\n');
 
@@ -445,6 +446,23 @@ void phy_set_speed(void) __banked
 	}
 }
 
+bool phy_admin_set(uint8_t port, bool enabled) __banked
+{
+	static __xdata uint16_t value;
+
+	phy_read(port, PHY_MMD31, 0xa610);
+	value = SFR_DATA_U16;
+	phy_write(port, PHY_MMD31, 0xa610,
+	    enabled ? value & ~0x0800 : value | 0x0800);
+	phy_read(port, PHY_MMD31, 0xa610);
+	return !!(SFR_DATA_U16 & 0x0800) == !enabled;
+}
+
+bool phy_admin_get(uint8_t port) __banked
+{
+	phy_read(port, PHY_MMD31, 0xa610);
+	return !(SFR_DATA_U16 & 0x0800);
+}
 
 void phy_set_duplex(void) __banked
 {

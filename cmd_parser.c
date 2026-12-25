@@ -44,6 +44,7 @@ extern __xdata bool stp_enabled;
 extern __code const uint8_t log_to_phys_port[9];
 extern __xdata bool lldp_enabled;
 
+extern __xdata uint32_t second_counter;
 extern volatile __xdata uint32_t ticks;
 extern volatile __xdata uint8_t sfr_data[4];
 
@@ -483,6 +484,10 @@ void parse_mac_cmd(void)
 	}
 	if (memcmp(mac_parse_result, uip_ethaddr.addr, 6) == 0) {
 		print_string("MAC unchanged\n");
+		return;
+	}
+	if (!loop_set_mac(mac_parse_result)) {
+		cmd_error("MAC could not be programmed into ASIC loop registers\n");
 		return;
 	}
 
@@ -1485,7 +1490,7 @@ err:
 void parse_rnd(void)
 {
 	// In order to get a new random numner, this bit has to be set each time!
-	reg_bit_set(RTL837X_RLDP_RLPP, RLDP_RND_EN);
+	reg_bit_set(RTL837X_RLDP_CTRL, RLDP_RND_EN);
 	reg_read_m(RTL837X_RAND_NUM1);
 	print_byte(sfr_data[2]);
 	print_byte(sfr_data[3]);
@@ -1839,19 +1844,40 @@ err:
 static void parse_loop(void)
 {
 	uint8_t port;
+	uint8_t mask_length;
 
 	if (cmd_words_len == 2 && cmd_compare(1, "on")) {
-		loop_set_enabled(true);
+		if (!loop_set_enabled(true)) {
+			cmd_error("ASIC loop detection could not be enabled; verify support and disable STP first\n");
+			return;
+		}
 		print_string("Loop detection enabled\n");
 		return;
 	}
 	if (cmd_words_len == 2 && cmd_compare(1, "off")) {
-		loop_set_enabled(false);
+		if (!loop_set_enabled(false)) {
+			cmd_error("Loop detection could not be disabled\n");
+			return;
+		}
 		print_string("Loop detection disabled; blocked ports stay blocked\n");
 		return;
 	}
+	if (cmd_words_len == 3 && cmd_compare(1, "enable")) {
+		mask_length = (uint8_t)strlen_x(
+		    (__xdata const char *)&cmd_buffer[cmd_words_b[2]]);
+		if (mask_length > 9
+		    || !loop_set_port_mask(&cmd_buffer[cmd_words_b[2]],
+			    (uint8_t)mask_length)) {
+			cmd_error("Loop port mask must contain one 0/1 for each physical port\n");
+			return;
+		}
+		return;
+	}
 	if (cmd_words_len == 2 && cmd_compare(1, "clear")) {
-		loop_clear_all();
+		if (!loop_clear_all()) {
+			cmd_error("Loop blocks could not be cleared; verify port and link state\n");
+			return;
+		}
 		print_string("Loop blocks cleared\n");
 		return;
 	}
@@ -1859,27 +1885,46 @@ static void parse_loop(void)
 		if (!cmd_parse_port_separator(cmd_words_b[2]))
 			goto err;
 		port = atoi_results_u8;
-		loop_clear_port(port);
+		if (!loop_clear_port(port)) {
+			cmd_error("Loop block could not be cleared; port link status did not re-evaluate\n");
+			return;
+		}
 		print_string("Loop block cleared on port ");
 		print_phys_port(port);
 		write_char('\n');
+		return;
+	}
+	if (cmd_words_len == 3 && cmd_compare(1, "interval")) {
+		if (!atoi_short(cmd_words_b[2]) || !loop_set_interval(atoi_results_short)) {
+			cmd_error("ASIC loop interval must be 1-65 seconds\n");
+			return;
+		}
+		print_string("Loop interval set to ");
+		itoa_short(loop_interval_s);
+		print_string(" seconds\n");
 		return;
 	}
 	if (cmd_words_len != 3 || !cmd_parse_port_separator(cmd_words_b[1]))
 		goto err;
 
 	port = atoi_results_u8;
-	if (cmd_compare(2, "enable"))
-		loop_set_port(port, true);
-	else if (cmd_compare(2, "disable"))
-		loop_set_port(port, false);
-	else
+	if (cmd_compare(2, "enable")) {
+		if (!loop_set_port(port, true))
+			goto err;
+	} else if (cmd_compare(2, "disable")) {
+		if (!loop_set_port(port, false)) {
+			cmd_error("Loop port setting failed readback verification\n");
+			return;
+		}
+	} else
 		goto err;
 	return;
 
 err:
 	cmd_error("Usage:\n"
 		  "  loopdetect on|off\n"
+		  "  loopdetect enable <ports-mask>\n"
+		  "  loopdetect interval <1-65>\n"
 		  "  loopdetect <port> enable|disable\n"
 		  "  loopdetect clear [<port>]\n");
 }
@@ -2608,9 +2653,7 @@ void health_show(void) __banked
 	__xdata uint8_t i;
 
 	print_string("up ");
-	reg_read_m(RTL837X_REG_SEC_COUNTER);
-	print_byte(sfr_data[0]); print_byte(sfr_data[1]);
-	print_byte(sfr_data[2]); print_byte(sfr_data[3]);
+	print_long(second_counter);
 	print_string(" ticks ");
 	print_long(ticks);
 	print_string(" loops ");

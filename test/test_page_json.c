@@ -136,6 +136,7 @@ static void t_l2(void)
 	put(0x010, 0x01, 1, 4, false);
 	put(0x020, 0x02, 2, CPU_LOGICAL_PORT, true);
 	put(0x8f0, 0x03, 1, 7, false);
+	hw_reg_set(RTL837x_TBL_DATA_0, 1u << 18);
 	send_l2(0);
 	CHECK(count("\"mac\":") == 4, "three entries, and the first one again: that repeat is how the page sees the wrap");
 	CHECK(count("\"idx\":\"0010\"") == 2 && strstr(body(), "\"idx\":\"0010\"}]"), "the repeat closes the list");
@@ -253,12 +254,17 @@ static void t_loop(void)
 	loop_probe_ports = PORT_BIT(0) | PORT_BIT(2);
 	loop_blocked_ports = PORT_BIT(2);
 	loop_detect_count = 3;
-	loop_last_tx_port = 0;
 	loop_last_rx_port = 2;
+	loop_interval_s = 7;
 	send_loop();
+	CHECK(has("\"available\":true"), "loop availability is exposed");
 	CHECK(has("\"on\":true"), "loop detection is enabled");
 	CHECK(has("\"count\":3"), "the detection counter is emitted");
-	CHECK(has("\"lastTx\":1") && has("\"lastRx\":3"), "last ports are front-panel numbers");
+	CHECK(has("\"interval\":7") && has("\"intervalMax\":65")
+	      && !has("\"recovery\"") && !has("\"backend\""),
+	      "ASIC interval is emitted without obsolete backend or recovery state");
+	CHECK(has("\"lastRx\":3") && !has("\"lastTx\""),
+	      "only the ASIC receive port is reported as a front-panel number");
 	CHECK(has("\"probe\":true") && has("\"blocked\":true"), "probe and blocked state are present");
 	CHECK(slen <= TCP_OUTBUF_SIZE, "fits the buffer");
 	CHECK(balanced(), "valid JSON");

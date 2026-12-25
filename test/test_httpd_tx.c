@@ -68,6 +68,7 @@ static uint8_t pattern(uint32_t addr)
 
 volatile uint8_t sfr_data[4];
 volatile uint32_t ticks;
+uint32_t second_counter;
 uint8_t cmd_capture;
 uint8_t err_status;
 const uint8_t * const hex = (const uint8_t *)"0123456789abcdef";
@@ -154,8 +155,6 @@ static uint16_t udp_datalen;
 void udp_callbacks(void) { udp_calls++; udp_datalen = uip_datalen(); }
 void tcpip_output(void) { }
 void get_random_32(void) { }
-static uint32_t fake_now;
-void read_reg_timer(uint32_t *tmr) { *tmr = fake_now; }
 
 /* uip-conf.h asks uIP not to define the packet buffer: on the switch it lives
  * at a fixed XDATA address, so the bench provides the storage itself. */
@@ -1256,7 +1255,7 @@ static void fill_sessions(void)
 	static const char *const ids[4] = { "0123456789ab", "aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc" };
 	static const uint32_t used[4] = { 50, 10, 60, 70 };
 
-	fake_now = 100;
+	second_counter = 100;
 	for (int i = 0; i < 4; i++) {
 		strcpy(session_id + i * ID_STRIDE, ids[i]);
 		last_session_use[i] = used[i];
@@ -1290,7 +1289,7 @@ static void scenario_login_with_valid_cookie_reuses_its_slot(void)
 	      "login with a valid cookie: its own slot gets the new id");
 	CHECK(others_kept(1, 2, 3),
 	      "login with a valid cookie: nobody else is pushed out");
-	fake_now = 0;
+	second_counter = 0;
 }
 
 static void scenario_login_without_cookie_replaces_least_recently_used(void)
@@ -1311,7 +1310,7 @@ static void scenario_login_without_cookie_replaces_least_recently_used(void)
 	      "login without a cookie: the least recently used slot is taken");
 	CHECK(others_kept(0, 2, 3),
 	      "login without a cookie: the other three stay");
-	fake_now = 0;
+	second_counter = 0;
 }
 
 static int cookie_opens(const char *cookie, const char *stored)
@@ -1321,7 +1320,7 @@ static int cookie_opens(const char *cookie, const char *stored)
 	snprintf(get, sizeof(get), "GET " PROTECTED_FILE_NAME " HTTP/1.1\r\nHost: sw\r\n%s\r\n", cookie);
 	session_start(MSS_FULL);
 	strcpy(session_id, stored);
-	last_session_use[0] = fake_now;
+	last_session_use[0] = second_counter;
 	client_send(TCP_ACK | TCP_PSH, get, (int)strlen(get));
 	return stream_contains("HTTP/1.1 200 OK\r\n") && !stream_contains("Location: login.html\r\n");
 }
@@ -1358,14 +1357,14 @@ static void scenario_session_cookie_must_match(void)
 	      "session: no cookie at all is refused");
 
 	session_timeout = 200;
-	fake_now = 1000;
+	second_counter = 1000;
 	session_start(MSS_FULL);
 	strcpy(session_id, "0123456789ab");
 	last_session_use[0] = 0;
 	client_send(TCP_ACK | TCP_PSH, get, (int)strlen(get));
 	CHECK(stream_contains("Location: login.html\r\n"),
 	      "session: an id that has not been used for longer than the timeout is refused");
-	fake_now = 0;
+	second_counter = 0;
 
 	login_session_start();
 	client_send(TCP_ACK | TCP_PSH, post, (int)strlen(post));
@@ -1404,7 +1403,7 @@ static void scenario_post_path_without_separator(void)
 
 	session_start(MSS_FULL);
 	strcpy(session_id, "0123456789ab");
-	last_session_use[0] = fake_now;
+	last_session_use[0] = second_counter;
 	exec_calls = 0;
 	client_send(TCP_ACK | TCP_PSH, logged_in, (int)strlen(logged_in));
 	CHECK(exec_calls == 1,
@@ -1412,7 +1411,7 @@ static void scenario_post_path_without_separator(void)
 
 	session_start(MSS_FULL);
 	strcpy(session_id, "0123456789ab");
-	last_session_use[0] = fake_now;
+	last_session_use[0] = second_counter;
 	client_send(TCP_ACK | TCP_PSH, bare, (int)strlen(bare));
 	CHECK(exec_calls == 1,
 	      "POST path without separator: headers of the previous request do not authenticate it");

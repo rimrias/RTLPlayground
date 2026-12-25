@@ -6,7 +6,7 @@ SPI-Flash memory can be replaced with an other type. Because the chip is defect,
 
 ### Size
 
-The SOC (RTL837x network chip) used 24-bit address to access the device. This means that in theory, a memory size up to `2^24 x 8-bit = 16777216 x 8-bit = 128 MBit or 16 MiB` could be used, this is *untested*!
+The SOC (RTL837x network chip) uses 24-bit addressing. This means that a memory size up to `2^24 x 8-bit = 16777216 x 8-bit = 128 MBit or 16 MiB` can be used. This has been tested with a Winbond W25Q128JV.
 
 ### Speed
 
@@ -46,5 +46,6 @@ This list is incomplete.
 | Winbond    | W25Q16DV   |
 | Winbond    | W25Q80DV   |
 | Winbond    | W25Q16BV   |
+| Winbond    | W25Q128JV  |
 
 *NOTE*: Part numbers are incomplete. Part numbers may contain additional information such as package, temperature specifications, and even the number of devices on a reel. So always check the datasheet so that you have the right orderable partnumber.
