@@ -350,6 +350,54 @@ void uip_arp_dhcp_output(void) __banked
   uip_len += sizeof(struct uip_eth_hdr);
 }
 /*-----------------------------------------------------------------------------------*/
+/* Resolve the address whose hardware address is needed to reach dest: dest
+   itself when it is on the local network, the default router otherwise.
+
+   With no default router set, dest is used as well. The alternative is
+   0.0.0.0, which matches the first unused ARP table slot in uip_arp_out()
+   and makes it send the frame to whatever hardware address that slot was
+   left with, with no ARP request ever going out. */
+static void
+uip_arp_target(__xdata u16_t * __xdata dest, __xdata u16_t * __xdata target)
+{
+  if(!(uip_draddr[0] | uip_draddr[1]) ||
+     uip_ipaddr_maskcmp(dest, uip_hostaddr, uip_netmask)) {
+    uip_ipaddr_copy(target, dest);
+  } else {
+    uip_ipaddr_copy(target, uip_draddr);
+  }
+}
+/*-----------------------------------------------------------------------------------*/
+/* Return 1 if uip_arp_out() can build the frame for dest without sending an
+   ARP request first: the ARP table holds an entry for it, or dest is the
+   broadcast address, which uip_arp_out() sends without resolving.
+
+   When this returns 0, uip_arp_out() replaces the queued packet with an ARP
+   request and the original datagram is lost. A caller that cannot afford to
+   lose it should still send once, which is what puts the request on the
+   wire, and keep a copy to retry on a later tick. Skipping the send leaves
+   the peer unresolved forever. */
+uint8_t
+uip_arp_has(__xdata u16_t * __xdata dest) __banked
+{
+  __xdata u16_t target[2];
+  uint8_t i;
+
+  /* uip_arp_out() sends a broadcast without looking at the ARP table. */
+  if(uip_ipaddr_cmpc(dest, broadcast_ipaddr)) {
+    return 1;
+  }
+
+  uip_arp_target(dest, target);
+  for(i = 0; i < UIP_ARPTAB_SIZE; ++i) {
+    if((arp_table[i].ipaddr[0] | arp_table[i].ipaddr[1]) != 0 &&
+       uip_ipaddr_cmpx(target, arp_table[i].ipaddr)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+/*-----------------------------------------------------------------------------------*/
 /**
  * Prepend Ethernet header to an outbound IP packet and see if we need
  * to send out an ARP request.
@@ -394,16 +442,10 @@ uip_arp_out(void) __banked
   if(uip_ipaddr_cmpc(IPBUF->destipaddr, broadcast_ipaddr)) {
     memcpyc(IPBUF->ethhdr.dest.addr, broadcast_ethaddr.addr, 6);
   } else {
-    /* Check if the destination address is on the local network. */
-    if(!uip_ipaddr_maskcmp(IPBUF->destipaddr, uip_hostaddr, uip_netmask)) {
-      /* Destination address was not on the local network, so we need to
-	 use the default router's IP address instead of the destination
-	 address when determining the MAC address. */
-      uip_ipaddr_copy(ipaddr, uip_draddr);
-    } else {
-      /* Else, we use the destination IP address. */
-      uip_ipaddr_copy(ipaddr, IPBUF->destipaddr);
-    }
+    /* Check if the destination address is on the local network. If it is
+       not, the default router's IP address is used instead of the
+       destination address when determining the MAC address. */
+    uip_arp_target(IPBUF->destipaddr, ipaddr);
 
     for(i = 0; i < UIP_ARPTAB_SIZE; ++i) {
       tabptr = &arp_table[i];

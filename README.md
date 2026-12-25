@@ -74,7 +74,9 @@ and 4.6.0 miscompile parts of this code, see [SDCC bug #4153](https://sourceforg
 and [#4154](https://sourceforge.net/p/sdcc/bugs/4154/); both fixes are in SDCC trunk since
 r17039. The third patch is for [#4070](https://sourceforge.net/p/sdcc/bugs/4070/), where the
 assembler drops the top byte of a `__sfr32` address list; it is proposed upstream and lets
-`SFR_DATA_U32` be used again. To use an SDCC you installed yourself instead, run `make CC=sdcc ...`.
+`SFR_DATA_U32` be used again. The fifth patch is for [#4366](https://sourceforge.net/p/sdcc/bugs/4366/),
+where a parallel build of the toolchain can fail on a missing `bfd.h`; its fix is in SDCC
+trunk since r17587. To use an SDCC you installed yourself instead, run `make CC=sdcc ...`.
 
 <details>
 <summary>If using Docker (click to expand)</summary>

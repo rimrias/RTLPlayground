@@ -40,6 +40,11 @@
     "pcb": "PB_2132"
   },
   {
+    "machine": "NETCORE_GS9",
+    "friendly_name": "Netcore GS9",
+    "pcb": "PB_2122"
+  },
+  {
     "machine": "GOALAKE_IG204",
     "friendly_name": "Goalake IG204",
     "pcb": "PB_2131"
