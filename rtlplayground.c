@@ -912,8 +912,7 @@ void delay(uint16_t t)
  * Adds TX Header to uip_buf and calls nic_tx_packet to send the packet
  * over the wire
  */
-/* HOME code called from multiple banked DHCP paths must not consume permanent DSEG. */
-void tcpip_output_vlan(__xdata uint8_t *buffer, uint16_t len, uint16_t vlan) __reentrant
+void tcpip_output_vlan(__xdata uint8_t *buffer, uint16_t len, uint16_t vlan)
 {
 	__xdata struct nonq_frame *frame = (__xdata struct nonq_frame *)buffer;
 	__xdata struct q_frame *tagged = (__xdata struct q_frame *)buffer;
