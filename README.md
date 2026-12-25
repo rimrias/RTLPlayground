@@ -1,175 +1,230 @@
 # RTLPlayground
+A Playground for Firmware development for advanced user of RTL8372/RTL8373 based 2.5GBit Switches.
 
-RTL8372/RTL8373搭載2.5GbEスイッチを対象にした、上級者向けファームウェア開発環境です。
-
-これらのデバイスには、基本的に同じハードウェアを使用した管理機能付き版と管理機能なし版が販売されています。本プロジェクトの目的は、管理機能なしの機器にも、管理VLAN、DHCPサーバー、多言語対応、IPv6、TLS暗号化Webページなどの機能を提供することです。ただし、現時点で利用できるのは次の機能です。
-
-- マウスオーバーで詳細情報を表示するモダンなWebインターフェース
-- すべての機能を設定できるシリアルコンソール
-- マルチキャストストリーミングを設定するIGMP
-- ローカル側とリンク相手側が通知する速度設定の詳細表示、およびローカル側での速度設定
-- ジャンボフレーム対応や特定機器向けMTU制限のための、ポート単位のフレームサイズ設定
-- ポート単位で設定できるEEE（Energy Efficient Ethernet）。リンク相手が対応する機能とポートのEEE状態を詳しく表示
-- VLAN設定
-- 挿入されたSFPモジュールの情報、および温度・受信/送信電力などのセンサー値をCLIとWebのマウスオーバー表示で確認
-- ミラー設定
-- リンクアグリゲーショングループの構成
-- ポートパケット統計の詳細表示
-- Webインターフェースからフラッシュへの設定保存
-- Web経由のファームウェア更新
-- 純正Webインターフェースからファームウェア更新としてインストール
-- スイッチASICのRLDPによるループ検出
-- 管理サブネット用の小規模DHCPサーバー
+For each hardware configuration of these devices, there is usually a managed and an
+unmanaged version sold, with mostly identical hardware. The aim is to provide management
+features also for unmanaged devices with additional features such as Management VLAN,
+DHCP servers, multi-language support, IPv6 and TLS-encrypted web-pages. At present, however
+only the following features are provided:
+- A modern web-interface with mouse-over to display further information
+- A serial console interface to configure all features
+- IGMP to configure Multicast streaming
+- Port configuration showing detailed information about own and Link-partner advertised
+  Speed settings and configuration of these settings on the local side
+- Per-port configuration of frame sizes (MTUs) for Jumbo-Frame support or limiting MTUs
+  for particular devices
+- EEE (Energy Efficient Ethernet) can be configured per-port. Detailed information is
+  provided for support offered by the link partner and the EEE status of a port.
+- VLAN configuration
+- SFP information is displayed on the inserted modules, the current sensor values such as
+  temperatures, RX and TX power are displayed in the CLI and as mouse-over on the web
+- Mirror configuration
+- Link Aggregation Groups can be set up
+- ASIC RLDP loop detection
+- Detailed information on port packet statistics
+- Small DHCP server for the management subnet
+- Configuration saved to flash via the web-interface
+- Firmware updates via the web
+- Installation as a firmware upgrade from the original web-interface
 
 <img width="1673" height="977" alt="GUI" src="doc/images/gui.png" />
 
-RTL8372/RTL8373のASIC RLDPがループプローブの送信・検出を担当します。ファームウェアはASICのループ状態を監視し、検出ポートのL2エントリを消去して転送を遮断します。CPUで独自のソフトウェアループプローブを生成・処理する方式ではありません。利用条件、STPとの排他、解除方法については[doc/loop-detection.md](doc/loop-detection.md)を参照してください。スパニングツリーも利用できますが（[doc/stp.md](doc/stp.md)を参照）、簡易的な実装です。ネットワーク経由で管理するスイッチで有効にする前に、必ずその文書を読んでください。
+The RTL8372/RTL8373 ASIC RLDP engine generates and detects loop probes. The
+firmware polls ASIC loop state, flushes learned L2 entries for a detected port,
+and disables forwarding for that port. It does not generate or process a
+private CPU software-probe protocol. See
+[doc/loop-detection.md](doc/loop-detection.md) for requirements, STP
+interaction, and clearing behavior. Spanning Tree is available (see
+[doc/stp.md](doc/stp.md)), but is a simplified implementation - read that
+document before enabling it on a switch you administer over the network.
+In any case, installation is strongly discouraged unless you can at least make
+a backup of the original flash content via a SOIC clamp such as also used for BIOS
+backups and can re-install that firmware in case something is wrong. For this no soldering
+skills are necessary.
 
-いずれにしても、少なくともBIOSバックアップにも使用されるようなSOICクランプで純正フラッシュ内容をバックアップし、問題が発生した場合に復元できる環境がない限り、インストールは強く推奨しません。このバックアップ作業にハンダ付けの技術は不要です。
+The firmware targets devices with these common port layouts. Actual support is
+board-specific and depends on the configured PHY, SFP, LED, and GPIO hardware.
 
-このファームウェアは、次の代表的なポート構成を持つ機器を対象としています。実際の対応状況は基板固有のPHY、SFP、LED、GPIO構成に依存します。
+- 4 2.5GBit ports + 2 SFP+ ports
+- 5 2.5GBIT + 1 SFP+ port
+- 8 2.5GBit + 1 SFP+ port
+Devices sold usually have a fairly common design, however there may be differences in the LED
+configuration (switches have LEDs with different colours and use types of LEDs). The list
+of tested devices can be found in [Supported devices](doc/supported_devices.md).
 
-- 2.5GbEポート4基 + SFP+ポート2基
-- 2.5GbEポート5基 + SFP+ポート1基
-- 2.5GbEポート8基 + SFP+ポート1基
+To do meaningful development you will need to use a serial console, so soldering skills
+are required. Flashing must be done via a SOIC-8 PatchClamp or by soldering a socket
+for the flash chip.
 
-販売されている機器の設計は概ね共通していますが、LEDの色や種類など、構成が異なる場合があります。テスト済み機器の一覧は[対応機器](doc/supported_devices.md)を参照してください。
+If you don't want to open your device, you can use the project's code to learn about the
+devices by looking at the image using e.g. Ghidra. If you want to contribute to the
+design of the web-interface or get a feeling for the interface first, a standalone
+device simulator is provided, which runs entirely under Linux as a local webserver.
 
-実用的な開発を行うにはシリアルコンソールが必要なため、ハンダ付けの技術も必要です。書き込みにはSOIC-8 PatchClampを使用するか、フラッシュチップ用のソケットをハンダ付けする必要があります。
+## (0) Compiling Requirements
 
-機器を開けたくない場合は、プロジェクトのコードを使い、Ghidraなどでイメージを調べることで機器について学習できます。Webインターフェースの設計に貢献したい場合や、先に操作感を確認したい場合は、Linux上でローカルWebサーバーとして完全に動作する単独の機器シミュレーターも利用できます。
-
-## (0) ビルド要件
-
-次のビルド要件をインストールしてください（Debian 12/13）。
+Install the following particular build requisites (Debian 12/13):
 ```
 sudo apt install make gcc g++ pkg-config bison flex libboost-dev patch bzip2 curl xxd jq python-is-python3 libjson-c-dev zlib1g-dev
 ```
 
-最初の`make`ではSDCC 4.6.0をダウンロードし、`sdcc/`内の修正を適用して`toolchain/`にビルドします。これには数分かかります。以降のビルドでは生成済みのツールチェーンを再利用します。リリース版のSDCC 4.5.0および4.6.0は、このコードの一部を誤ってコンパイルします。詳細は[SDCC bug #4153](https://sourceforge.net/p/sdcc/bugs/4153/)および[#4154](https://sourceforge.net/p/sdcc/bugs/4154/)を参照してください。これら2つの修正はr17039以降SDCC trunkに取り込まれています。3つ目のパッチは[#4070](https://sourceforge.net/p/sdcc/bugs/4070/)向けで、アセンブラーが`__sfr32`アドレス一覧の先頭バイトを欠落させる問題を修正します。このパッチは上流へ提案済みで、`SFR_DATA_U32`を再び利用できるようにします。自分でインストールしたSDCCを使用する場合は、`make CC=sdcc ...`を実行してください。
+The first `make` downloads SDCC 4.6.0, applies the fixes in `sdcc/` and builds it into
+`toolchain/`, which takes a few minutes. Later builds reuse it. The released SDCC 4.5.0
+and 4.6.0 miscompile parts of this code, see [SDCC bug #4153](https://sourceforge.net/p/sdcc/bugs/4153/)
+and [#4154](https://sourceforge.net/p/sdcc/bugs/4154/); both fixes are in SDCC trunk since
+r17039. The third patch is for [#4070](https://sourceforge.net/p/sdcc/bugs/4070/), where the
+assembler drops the top byte of a `__sfr32` address list; it is proposed upstream and lets
+`SFR_DATA_U32` be used again. To use an SDCC you installed yourself instead, run `make CC=sdcc ...`.
 
 <details>
-<summary>Dockerを使用する場合（クリックして展開）</summary>
+<summary>If using Docker (click to expand)</summary>
 
-### 前提条件
+### Prerequisites
 
-お使いのプラットフォームにDockerをインストールしてください。
+Install Docker for your platform:
 
-- **Linux（Debian/Ubuntu）**: `sudo apt install docker.io`の後に`sudo usermod -aG docker $USER`を実行し、一度ログアウトして再ログイン
-- **Linux（その他のディストリビューション）**: [Docker Engineインストールガイド](https://docs.docker.com/engine/install/)に従う
-- **Windows**: [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/)をインストール
-- **macOS**: [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/)をインストール
+- **Linux (Debian/Ubuntu)**: `sudo apt install docker.io` then `sudo usermod -aG docker $USER` (log out and back in)
+- **Linux (other distros)**: Follow the [Docker Engine install guide](https://docs.docker.com/engine/install/)
+- **Windows**: Install [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/)
+- **macOS**: Install [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/)
 
-### 使用方法
+### Usage
 
-再現可能なビルド環境を提供するDockerfileが含まれています。
+A Dockerfile is provided for a reproducible build environment:
 
 ```
 docker build -t rtlplayground-dev .
 ```
 
-ファームウェアをビルドします（`MACHINE`を対象機器名に置き換えてください。例: `DEFAULT_8C_1SFP`）。
+Build the firmware (replace MACHINE with your target, e.g. `DEFAULT_8C_1SFP`):
 
 ```
 docker run --rm -v $(pwd):/workspace rtlplayground-dev make MACHINE=DEFAULT_8C_1SFP
 ```
 
-生成された`.bin`ファイルはホストの`output/<MACHINE>/`に出力されます。
+The resulting `.bin` file appears in `output/<MACHINE>/` on your host.
 
-OEM Webアップグレード用binをビルドします（ファームウェアbinのビルド後）。
+Build the OEM web upgrade bin (after building the firmware bin)
 
 ```
 docker run --rm -v $(pwd):/workspace rtlplayground-dev make -C installer
 ```
 
-生成された`rtlplayground_oem_upgrade.bin`ファイルはホストの`installer/output/`に出力されます。
+The resulting `rtlplayground_oem_upgrade.bin` file appears in `installer/output/` on your host.
 
-ホスト用ツールのみをビルドします。
+Build host tools only:
 
 ```
 docker run --rm -v $(pwd):/workspace rtlplayground-dev make -C tools
 ```
 
-DockerでWebインターフェースシミュレーターを実行します。
+Run the web-interface simulator through docker:
 
 ```
 docker run --rm -p 8081:8081 -v $(pwd):/workspace rtlplayground-dev \
   tools/output/httpd_sim.py /workspace/html
 ```
 
-ホスト上で`config.txt`を編集してから`make`を再実行してください。ソースディレクトリがコンテナーへマウントされるため、変更は直ちに反映されます。別の機器向けにビルドする場合は`MACHINE=<name>`を指定します。これにより`machine/machines.json`内の対応するエントリが選択されます（[新しい機器の追加](doc/adding-a-device.md)を参照）。
+Edit `config.txt` on your host, then re-run `make` — the
+source directory is mounted into the container, so changes take effect
+immediately. To build for a different machine, pass `MACHINE=<name>`, which
+selects the matching entry in `machine/machines.json` (see
+[Adding a new device](doc/adding-a-device.md)).
 
 </details>
 
-## (1) チップへの直接書き込み、および既存のRTLPlayground機器の更新用にビルド
+## (1) Compiling for direct chip flashing AND upgrading an existing RTLPlayground running device
 
-対象機器に一致するmachine名を指定します。例：
+Pass the machine that matches your device, for example:
 ```
 make MACHINE=DEFAULT_8C_1SFP
 ```
-この名前により、`friendly_name`とPCBソースを含む`machine/machines.json`内の対応エントリが選択されます。`MACHINE`を指定せずに`make`を実行すると、指定可能な値を示すエラーで停止します。基板がまだ一覧にない場合は、[新しい機器の追加](doc/adding-a-device.md)を参照してください。
+The name selects the matching entry in `machine/machines.json`, which contains
+the `friendly_name` and PCB source; `make` without a `MACHINE` value stops with
+an error listing what is expected. If your board is not in the list yet, see
+[Adding a new device](doc/adding-a-device.md).
 
-PCB定義から直接汎用イメージをビルドするには、`.c`拡張子を除いたソース名を指定します。
+To build a generic image directly from a PCB definition, pass its source name
+without the `.c` extension:
 ```
 make PCB=PCB_K0402W_V2_0
 ```
-これにより`machine/pcb/PCB_K0402W_V2_0.c`が選択され、machine名として`GENERIC_PCB_K0402W_V2_0`が使用されます。`PCB`または`MACHINE`のどちらか一方だけを指定してください。
+This selects `machine/pcb/PCB_K0402W_V2_0.c` and uses
+`GENERIC_PCB_K0402W_V2_0` as the machine name. Specify only one of `PCB` or
+`MACHINE`.
 
-機器固有の起動設定を組み込むには、`CONFIG`を指定します。
+To embed a machine-specific startup configuration, pass `CONFIG`:
 ```
 make MACHINE=DEFAULT_8C_1SFP CONFIG=configs/DEFAULT_8C_1SFP.txt
 ```
-`CONFIG`の既定値は`config.txt`です。選択したファイルはイメージに組み込まれ、変更すると再ビルドが実行されます。
+`CONFIG` defaults to `config.txt`; the selected file is embedded in the image
+and changing it triggers a rebuild.
 
-自動生成されるファイル名（バージョン、Gitハッシュ、machine名を含む）を維持したまま出力ディレクトリを変更するには、`OUTPUT_DIR`を指定します。
+To choose the output directory while keeping the automatic file name (with
+version, git hash and machine), pass `OUTPUT_DIR`:
 ```
 make MACHINE=DEFAULT_8C_1SFP OUTPUT_DIR=/tmp/firmware
 ```
-自動生成される接尾辞を維持して先頭部分も変更するには、`OUTPUT_PREFIX`を使用します（指定した文字列がそのまま先頭に追加されます）。
+To also change the leading part of the name while keeping that automatic
+suffix, use `OUTPUT_PREFIX` (it is prepended verbatim):
 ```
 make MACHINE=DEFAULT_8C_1SFP OUTPUT_DIR=/tmp/firmware OUTPUT_PREFIX=my-switch-
 ```
-これにより`/tmp/firmware/my-switch-v<version>-<git>-<machine>.bin`が生成されます。`OUTPUT_DIR`内の完全なファイル名を指定するには`OUTPUT_NAME`を使用します（自動生成名を置き換えるため、バージョン/Gitの接尾辞は追加されません）。
+This produces `/tmp/firmware/my-switch-v<version>-<git>-<machine>.bin`.
+To set the complete file name inside `OUTPUT_DIR`, use `OUTPUT_NAME` (it replaces
+the automatic name, so the version/git suffix is not appended):
 ```
 make MACHINE=DEFAULT_8C_1SFP OUTPUT_DIR=/tmp/firmware OUTPUT_NAME=my-switch.bin
 ```
-`OUTPUT_PREFIX`と`OUTPUT_NAME`は排他的です。どちらか一方だけを使用してください。`OUTPUT_NAME`が設定されている場合、`OUTPUT_PREFIX`は無視されます。完全なパスとファイル名を同時に指定するには、`OUTPUT`を使用します。
+`OUTPUT_PREFIX` and `OUTPUT_NAME` are alternatives: use only one of them. If
+`OUTPUT_NAME` is set, `OUTPUT_PREFIX` is ignored.
+To set the complete path and file name at once, use `OUTPUT`:
 ```
 make MACHINE=DEFAULT_8C_1SFP OUTPUT=/tmp/firmware/my-switch.bin
 ```
-`OUTPUT`に独自のパスを指定した場合、`output/rtlplayground.bin`は変更されません。既定のビルドだけがこのシンボリックリンクを更新し、インストーラーはこれを使用します。上書き指定がない場合のイメージは`output/<machine>/rtlplayground-v<version>-<git>-<machine>.bin`です。`BUILDDIR`によって、中間オブジェクトとツールの出力先を指定できます。
+When `OUTPUT` is a custom path, `output/rtlplayground.bin` is left untouched:
+only the default build updates that symlink (and the installer uses it).
+Without overrides the image is `output/<machine>/rtlplayground-v<version>-<git>-<machine>.bin`.
+`BUILDDIR` still selects where intermediate objects and tools are written.
 
 > [!TIP]
-> config.txt（後述）に設定パラメーターを記述すると、スイッチの初回起動時から正しいIP設定を使用できます。
+> You can write configuration parameters in config.txt (see below) in order your switch to get
+> straight at the first boot, a correct IP configuration.
 
-これでファームウェアイメージをビルドできるはずです。
+Now, building the firmware image should work.
 
-IMSProgで扱いやすいよう、生成されるイメージの拡張子は`.img`ではなく`.bin`です。
+Note, that the image generated ends in .bin, not .img, in order to make IMSProg happy.
 
-既定の出力先は`output/<machine>/rtlplayground-v<version>-<git>-<machine>.bin`です。例：
+The default output is
+`output/<machine>/rtlplayground-v<version>-<git>-<machine>.bin`, for example:
 ```
 rtlplayground-v0.1.0-12c98ba-dirty-LIANGUO_ZX_SWTGW215AS.bin
 ```
 
 > [!CAUTION]
-> このイメージは、チップへ直接書き込む方法、またはRTLPlaygroundインターフェースのファームウェア更新機能から使用できます。
+> This image can be flashed directly to the chip OR through the firmware update/upgrade
+> interface of RTLPlayground interface
 
-## (2) 管理機能付きの純正ファームウェア機器向けにビルド（Webアップグレード）
+## (2) Compiling for OEM running device with management options (web upgrade)
 
-管理機能付きスイッチは、専用のアップグレードイメージを使って既存の純正ファームウェアから更新できます。最初に、(1)のチップ直接書き込み用ファームウェアをビルドする必要があります。
+Managed switches can be updated from the existing original firmware using a SPECIFIC upgrade image.
+You first need to build the firmware for direct chip flashing : See below (1)
 
-その後、次を実行します。
+Then
 
 ```
 cd installer
 make 
 ```
-イメージは`installer/output/rtlplayground_oem_upgrade.bin`に保存されます。
+The image is stored in `installer/output/rtlplayground_oem_upgrade.bin`.
 
 > [!CAUTION]
-> このイメージは、純正OEMファームウェアのWebインターフェースによるファームウェア更新にのみ使用してください。すでにRTLPlaygroundファームウェアを使用している場合、このイメージは不要です。純正OEMファームウェアへ戻さない限り、この専用ファームウェアを書き込むのは一度だけです。今後のRTLPlayground更新は(1)だけで行えます。
+> This image must ONLY be used for original OEM firmware web interface firmware upgrade.
+> You do not need this image if you are already on RTLplayground firmware.
+> Unless you go back to the original OEM firmware, you would only flash this specific firmware
+> only once. Future upgrades of RTLPlayground will only need to follow (1)
 
-コンパイル時のコンソール出力例：
+example of compilation console output
 
 ```
 RTLPlayground/installer$ make
@@ -189,71 +244,80 @@ Payload sum is: 0xf8fe94
 Header checksum is: 0x5a1
 ```
 
-## (3) Ghidraによるサンドボックス利用（任意）
+## (3) Sandbox Usage with Ghidra (optional)
 
-Ghidraでイメージを調査したり、実際のスイッチハードウェアへ書き込んだりできます。Ghidraを使用する場合は、[Ghidra用イメージ](doc/ghidra.md)を参照してください。
+You can play with the image using ghidra or flash real Switch Hardware. For
+ghidra see this information about [Ghidra images](doc/ghidra.md).
 
-## (4) Webインターフェースによるインストール（ソフトウェア方式）
+## (4) Installation through the Web interface (software way)
 
-管理機能付きスイッチ（純正OEMファームウェアまたはRTLPlaygroundファームウェア）は、Webインターフェースから更新できます。管理機能なしスイッチはこの方法では書き込みできません（(5)を参照）。
+Managed switches (OEM firmware of RTLplayground firmware) can be upgraded via the web interface.
+Unmanaged switch cannot be flashed this way (see 5).
 
-「Firmware update」タブを開き、適切なファイルを選択します。
-
-> [!IMPORTANT]
-> すでにRTLPlaygroundを実行している機器では、`output/<machine>/rtlplayground-v<version>-<git>-<machine>.bin`をアップロードしてください。既定出力設定でビルドした場合は、同じイメージを指す`output/rtlplayground.bin`も使用できます。
-> 純正OEMファームウェアの機器では、`installer/output/rtlplayground_oem_upgrade.bin`をアップロードしてください。
-
-> [!CAUTION]
-> 書き込み前に、対象機器がmachine種別と一致することを再確認してください。
-> RTLPlaygroundを導入する前に、純正ファームウェアのバックアップを必ず作成してください。
-
-多くの純正ファームウェアには、自身のイメージをダウンロードする手段がありません。お使いの機器にその手段がなく、ベンダーも公開していない場合、唯一のバックアップ方法はインストール前にSPIクランプでダンプを取得することです（(5)を参照）。
-
-最後に「Upload File」ボタンを押せば完了です。
-
-
-## (5) ROMへの直接書き込み（ハードウェア方式。復旧する唯一の方法でもある）
-
-ROMチップの容量が十分であれば、この手順が管理機能なしスイッチへ書き込む唯一の方法です。また、問題が発生して起動しなくなった機器を復旧する唯一の方法でもあります。
+Go to "Firmware update" tab, select the correct file.
 
 > [!IMPORTANT]
-> 基板上のROMチップへ直接書き込むにはSOIC-8クリップが必要です。代わりにフラッシュチップを取り外し、SOICアダプターへ取り付けることもできます。
-> チップへ直接書き込む場合は、`output/<machine>/rtlplayground-v<version>-<git>-<machine>.bin`を使用してください。
+> If your device already runs RTLPlayground, upload `output/<machine>/rtlplayground-v<version>-<git>-<machine>.bin`. With default output settings, `output/rtlplayground.bin` is a symlink to the same image.
+> If your device runs OEM firmware, upload `installer/output/rtlplayground_oem_upgrade.bin`.
 
 > [!CAUTION]
-> スイッチのケースを開けるため、保証は無効になります。
+> Check one more time that your device matches the machine type before flashing.
+> Be sure you have a backup of the original firmware before diving in RTLPlayground.
 
-- スイッチの電源を取り外します。
-- スイッチを開けます。
-- フラッシュチップへクリップを取り付けます（赤い線がピン1側。ピン1には点の印があります）。
-- フラッシュプログラマーのUSBを接続します。スイッチの電源LEDが点灯するはずです。点灯しない場合は配線を確認してください。
-- GNDと3.3Vを入れ違えても、通常はスイッチが破損することはありません。慌てずに確認してください。
-- IMSProg、Flashrom、その他のプログラマーでチップを検出します。
-- **既存ファームウェアのバックアップ（ダンプ）を必ず作成してください。**
-- **ROMを消去してください。**
-- IMSProgへファームウェアを読み込みます。
-- ROMチップへ書き込みます。
-- ROMチップからクリップを取り外します。
-- 作業完了です。初回起動できます。
+Many stock firmwares offer no way to download their own image. If yours does
+not and the vendor does not publish one, the only backup is a dump taken with
+an SPI clamp before installing (see 5).
 
-## (6) シリアルインターフェースの接続（任意）
+Finally, push the Upload File Button and you're done !
 
-すべての機器にあるUARTポートへシリアルケーブルを接続できます。設定は8N1、115200ボーで使用してください。
 
-## (7) 電源投入
+## (5) Flashing the ROM directly (hardware way, but also only way to rescue)
 
-スイッチへ電源を入れると、いくつかの初期化処理が行われ、シリアルインターフェースを接続していれば最小限のコンソールが利用できます。コンソールの説明はソースコード`rtlplayground.c`にあります。
+This procedure is the only way to flash unmanaged switches, if the ROM chip is large enough.
+This is also the only way to unbrick your device if something went wrong.
 
-## (8) Webインターフェース
+> [!IMPORTANT]
+> You need a SOIC-8 clip to flash the ROM chip directly onboard.
+> Alternatively you can de-solder the flash chip and install a SOIC adapter).
+> For flashing the chip directly, use `output/<machine>/rtlplayground-v<version>-<git>-<machine>.bin`.
 
-コンパイル前に`config.txt`でIPアドレスを指定していない場合、Webインターフェースには[既定の192.168.10.247](http://192.168.10.247)からアクセスできます。
+> [!CAUTION]
+> As you need to open your switch case, consider that the warranty is gone.
+
+- Disconnect power from switch.
+- Open the switch.
+- Attach the clip onto the flash chip (Red line on Pin 1, Pin 1 has a point marker).
+- Connect USB of flash programmer, the power LED on the switch will light up, check cabling if not.
+- Don't panic, mixing up GND and 3.3V usually does not destroy the switch.
+- Use IMSProg, Flashrom, or whatever Programmer to detect the chip.
+- MAKE A BACKUP (DUMP) OF THE EXISTING FIRMWARE !
+- ERASE THE ROM (BLANK) !
+- Load the firmware into IMSProg.
+- Flash is to the ROM chip.
+- Disconnect the clip from the ROM chip.
+- You're done, ready for the first boot.
+
+## (6) Connecting a serial interface (optional)
+
+You can connect a serial cable to the UART port found on all the devices, set 8N1 @ 115200 baud.
+
+## (7) Power Up
+
+When you power up the switch, the device will perform some examples and provide a minimal console
+(if wired to a serial interface), the documentation of which can be found in the source code rtlplayground.c`.
+
+## (8) The web-interface
+
+The web-interface can be reached under the [default 192.168.10.247](http://192.168.10.247) unless you
+specified an IP address in the config.txt before compilation.
 
 > [!TIP]
-> 既定のパスワードは`1234`です。
+> The default password is `1234`.
 
-## (9) コマンドライン
+## (9) The command line
 
-コマンドラインは非常に簡素で、主にテスト用途です。以下は使用例を含む起動ログです。
+The command line is very rudimentary and mostly for testing purposes.
+The following is a boot-log with some examples:
 ```
 Detecting CPU
 RTL8373 detected
@@ -335,43 +399,44 @@ Rate: 67  Encoding: 01
 Lightron Inc.   WSPXG-ES3LC-IHA 0000
 ```
 
-## (10) 詳細設定
+## (10) Advanced configuration
 
-コンソールモードを使わずに、スイッチをより詳細に設定できます。
+You can configure more deeply the switch without the need of the console mode.
 
-コンパイル時に、ファームウェアのbinを生成する前に`config.txt`へ直接設定を書くことができます。
+While in compilation part, you might write directly to config.txt file before making the binary firmware
 
 ```
 nano config.txt
 ```
 
-書き込み後に設定を変更する場合は、「System」タブを開き、「Startup Configuration」を探してください。
+If you want to modify settings after the flash is done, go to the System tab and find the Startup Configuration.
 
 <img width="1673" height="978" alt="ADVANCED SETTINGS" src="doc/images/advanced_settings.png" />
 
 ```
-ip xxx.xxx.xxx.xxx      = スイッチのIPアドレス
-gw yyy.yyy.yyy.yyy      = ゲートウェイのIPアドレス
-netmask zzz.zzz.zzz.zzz = スイッチのネットワークマスク
-port x name xxx         = ポート番号xの名前をxxxに設定
-port z 1g               = ポートzの速度を1Gに設定
-igmp on/off             = IGMPをオンまたはオフにする
-session xxxx            = Webセッションのタイムアウト（秒、既定値: 3600）
+ip xxx.xxx.xxx.xxx      = IP address of the switch
+gw yyy.yyy.yyy.yyy      = IP address of the gateway
+netmask zzz.zzz.zzz.zzz = Network mask of the switch 
+port x name xxx         = Name xxx the port number x
+port z 1g               = Set 1g speed for port z
+igmp on/off             = Turn IGMP on or off
+session xxxx            = Web session timeout in seconds (default 3600)
 ```
-[続きは今後追加予定]
+[To be continue]
 
-お楽しみください！
+Enjoy playing!
 
-## (11) フロントエンド開発用HTTPシミュレーター
+## (13) HTTP Simulator for front-end development
 
-シミュレーターは`tools`内の`./httpd_sim.py`として利用できます。既定ではカレントディレクトリの内容を配信するため、最も簡単な実行方法は次のとおりです。
+The simulator is available in tools as `./httpd_sim.py`
+By default it will serve the content in the current working directory so the easiest way to run this is to:
 ```
 cd ./html
 ../tools/httpd_sim.py
 ```
-シミュレーターはhttp://127.0.0.1:8081で利用できます。
+And the simulator will be available on http://127.0.0.1:8081
 
-次のコマンドラインオプションを使用できます。
+There are commandline options available:
 ```
 usage: httpd_sim.py [-h] [--machine MACHINE] [--port PORT] [--bindaddr BINDADDR] [--verbose]
 
@@ -383,30 +448,20 @@ options:
   --verbose            enable verbose output
 ```
 
-machineファイルの解析は、まだ実験的な機能です。
+The machine parsing is somewhat experimental.
 
-## (12) その他の文書
+## (12) Other documents
 
-以下の文書では、RTL837x SoCの特定機能について詳しく説明しています。
-
-- [新しい機器の追加](doc/adding-a-device.md)
-- [RTL8372/3の機能対応](doc/hardware.md)
-- [CPUポート](doc/CpuPort.md)
-- [L2ラーニング](doc/l2.md)
-- [IGMP（IP-MCストリーミング）](doc/igmp.md)
-- [SFP+ポート](doc/sfp.md)
-- [トランキング（ポートアグリゲーション）](doc/link_aggregation.md)
-- [LACP（802.3adリンクアグリゲーション）](doc/lacp.md)
+The following documents give further documentation on specific features of the RTL837x SoCs:
+- [Adding a new device](doc/adding-a-device.md)
+- [RTL8372/3 Feature support](doc/hardware.md)
+- [CPU Port](doc/CpuPort.md)
+- [L2 learning](doc/l2.md) 
+- [IGMP (IP-MC streaming)](doc/igmp.md)
+- [SFP+ ports](doc/sfp.md) 
+- [Trunking aka. port aggregation](doc/link_aggregation.md)
+- [LACP (802.3ad link aggregation)](doc/lacp.md)
 - [VLAN](doc/vlan.md)
-- [ストームコントロール](doc/storm_control.md)
-- [改造とフラッシュ交換](doc/mods.md)
-- [内部RAMとスタック](doc/internal-ram.md)
-
-
-## (13) 謝辞
-
-本プロジェクトは、以下で開発されたものをフォーク、改変したものです。
-素晴らしいオリジナルプロジェクトに感謝します。
-
-オリジナルのリポジトリ: https://github.com/RTLPlayground/firmware
-
+- [Storm control](doc/storm_control.md)
+- [Modifications and Flash replacement](doc/mods.md)
+- [Internal RAM and the stack](doc/internal-ram.md)
