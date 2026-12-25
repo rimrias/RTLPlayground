@@ -1,0 +1,39 @@
+https://sourceforge.net/p/sdcc/bugs/4366/
+
+Parallel builds race: bfd/configure.ac adds asxxxx.lo to bfd's backends, but
+the rule in bfd/Makefile.am that makes bfd's objects wait for the generated
+bfd.h covers only bfd's own object lists, and asxxxx.lo is in none of them.
+So with -j it can be compiled before bfd.h exists:
+
+  asxxxx.c:83:10: fatal error: bfd.h: No such file or directory
+
+Add asxxxx.lo to that rule. Fixed in SDCC trunk in r17587.
+
+Index: support/sdbinutils/bfd/Makefile.am
+===================================================================
+--- support/sdbinutils/bfd/Makefile.am
++++ support/sdbinutils/bfd/Makefile.am
+@@ -739,7 +739,8 @@
+  $(ALL_MACHINES) \
+  $(BFD32_BACKENDS) \
+  $(BFD64_BACKENDS) \
+- $(OPTIONAL_BACKENDS): $(BFD_H) $(BFD_H_DEPS) $(LOCAL_H_DEPS)
++ $(OPTIONAL_BACKENDS) \
++ asxxxx.lo: $(BFD_H) $(BFD_H_DEPS) $(LOCAL_H_DEPS)
+ 
+ SRC_POTFILES = $(SOURCE_CFILES) $(SOURCE_HFILES)
+ BLD_POTFILES = $(BUILD_CFILES) $(BUILD_HFILES)
+Index: support/sdbinutils/bfd/Makefile.in
+===================================================================
+--- support/sdbinutils/bfd/Makefile.in
++++ support/sdbinutils/bfd/Makefile.in
+@@ -2694,7 +2694,8 @@
+  $(ALL_MACHINES) \
+  $(BFD32_BACKENDS) \
+  $(BFD64_BACKENDS) \
+- $(OPTIONAL_BACKENDS): $(BFD_H) $(BFD_H_DEPS) $(LOCAL_H_DEPS)
++ $(OPTIONAL_BACKENDS) \
++ asxxxx.lo: $(BFD_H) $(BFD_H_DEPS) $(LOCAL_H_DEPS)
+ 
+ po/SRC-POTFILES.in: @MAINT@ Makefile
+ 	for file in $(SRC_POTFILES); do echo $$file; done \
