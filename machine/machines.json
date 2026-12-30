@@ -258,7 +258,7 @@
     "machine": "MOKERLINK_2G05110GS",
     "friendly_name": "MokerLink 2G05110GS",
     "pcb": "PCB_SWTG115AS_V1_0_11639"
-  },  
+  },
   {
     "machine": "MOKERLINK_2G08110GSN",
     "friendly_name": "MokerLink 2G08110GSN",
@@ -420,6 +420,11 @@
     "pcb": "PCB_SWTG018AS_A_V2_0_1_19649"
   },
   {
+    "machine": "YULINCA_2G09110GSN",
+    "friendly_name": "YuLinca 2G09110GSN",
+    "pcb": "PCB_SWTG018AS_A_V2_0_1_19649"
+  },
+  {
     "machine": "ZOERAX_HG0402XG",
     "friendly_name": "ZoeRax HG0402XG",
     "pcb": "HG0402XG_V1_1"
@@ -458,5 +463,10 @@
     "machine": "KuWFi_HG0801XG_P",
     "friendly_name": "KuWfi HG0801XG-P",
     "pcb": "HG0801XG_V1_1"
+  },
+  {
+    "machine": "NPA_AP_7024_2_5G",
+    "friendly_name": "NPA AP-7024-2.5G",
+    "pcb": "F7005_2_5GPOE_V1_0"
   }
 ]

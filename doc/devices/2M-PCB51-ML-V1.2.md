@@ -61,7 +61,7 @@ V100.9.25 of Jan 20 2026. keepLiNK publishes no update for this model, but the f
 
 ## Installing
 
-Installed from the stock web UI with the OEM installer (`installer/`, built for `KEEPLINK_KP_9000_9XHPML_V1_2`), then updated through RTLPlayground's web UI. Both worked on this device.
+Installed from the stock web UI with the OEM installer (`installer/`, built for `KEEPLINK_KP_9000_9XHPML_X`), then updated through RTLPlayground's web UI. Both worked on this device.
 
 ## Status
 

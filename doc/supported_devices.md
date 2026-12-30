@@ -37,7 +37,7 @@ The following devices have been tested and are fully working:
 | Horaco   | ZX310S-4T2XT    | Yes     | [PCB-310S-4T2XT-V1.0.0_22273](devices/PCB-310S-4T2XT-V1.0.0_22273.md)                 | 2M    | 6     |
 | keepLINK | KP-9000-6XH-X2  | No      | [2M-PCB43-V1.2](devices/2M-PCB43-V1.2.md)                                             |       | 4 + 2 |
 | keepLINK | KP-9000-6XH-X2  | No      | [2M-PCB43-V2.1](devices/2M-PCB43-V2.1.md)                                             |       | 4 + 2 |
-| keepLINK | KP-9000-6XHML-X2| Yes     | [2M-PCB43-V1.2](devices/2M-PCB43-V1.2.md)                                             |       | 4 + 2 |
+| keepLINK | KP-9000-6XHML-X2| Yes     | [2M-PCB43-V1.2](devices/2M-PCB43-V1.2.md)                                             | 2M    | 4 + 2 |
 | keepLINK | KP-9000-6XHML-X2| Yes     | [2M-PCB43-V2.1](devices/2M-PCB43-V2.1.md)                                             |       | 4 + 2 |
 | keepLINK | KP-9000-9XHML-X | Yes     | [2M-PCB23-V2.2](devices/2M-PCB23-V2.2.md)                                             | 2M    | 8 + 1 |
 | keepLINK | KP-9000-9XHML-X | Yes     | [2M-PCB23-V3.1](devices/2M-PCB23-V3.1.md)                                             | 2M    | 8 + 1 |
@@ -58,6 +58,7 @@ The following devices have been tested and are fully working:
 | Netcore  | GS9             | No      | [PB-2132](devices/PB-2132.md)                                                         | 4M    | 8 + 1 |
 | Netcore  | GS9             | No      | [PB-2122](devices/PB-2122.md)                                                         | 4M    | 8 + 1 |
 | Nicgiga  | S25-0402-N      | No      | [SR-S25G2206F-N-V1.2](devices/SR-S25G2206F-N-V1.2.md)                                 | 2M    | 4 + 2 |
+| NPA      | AP-7024-2.5G    | No      | [F7005-2.5GPOE-V1.0](devices/F7005-2.5GPOE-V1.0.md)                                   | 0.5M  | 4 + 2 |
 | ONT      | ONT-S207CW-62TS-SE | No   | [PCB-SWTG024AS-A-2.0.1](devices/NONAME-20240111.md)                                   | 0.5M  | 4 + 2 |
 | POEPlus  | S604GTP-2SX-SL  | Yes     | [RTL-4GT-2S+ V1.04](devices/RTL-4GT-2S+_V1.04.md)                                     | 2M    | 4 + 2 |
 | RealHD   | PSW8-25MG       | Yes     | [PCB-AFGW SWTG218ANS V2.0.2](devices/PCB-AFGW-SWTG218ANS_V2.0.2_23308.md)             | 2M    | 8 + 1 |
